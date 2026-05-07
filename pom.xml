@@ -1,6 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?>
-
-<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
 
     <modelVersion>4.0.0</modelVersion>
     <groupId>org.wso2.carbon.apimgt.ui</groupId>
@@ -18,10 +16,10 @@
     </parent>
 
     <scm>
-        <url>https://github.com/wso2/apim-apps.git</url>
-        <developerConnection>scm:git:https://github.com/wso2/apim-apps.git</developerConnection>
-        <connection>scm:git:https://github.com/wso2/apim-apps.git</connection>
-        <tag>v9.3.194</tag>
+        <url>https://github.com/wso2-support/apim-apps.git</url>
+        <developerConnection>scm:git:https://github.com/wso2-support/apim-apps.git</developerConnection>
+        <connection>scm:git:https://github.com/wso2-support/apim-apps.git</connection>
+        
     </scm>
 
     <modules>
@@ -110,10 +108,7 @@
                     <autoVersionSubmodules>true</autoVersionSubmodules>
                 </configuration>
             </plugin>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-deploy-plugin</artifactId>
-            </plugin>
+            
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>buildnumber-maven-plugin</artifactId>
