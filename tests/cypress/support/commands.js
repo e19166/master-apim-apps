@@ -1147,7 +1147,12 @@ Cypress.Commands.add('updateTenantConfig', (username, password, tenant, config) 
     })
     // Try to improve this
     // Better to modify the API response accordingly instead of mocking the entire API call
-    cy.intercept('GET', 'https://localhost:9443/api/am/admin/v4/tenant-config', {
+    // Use a host-agnostic glob instead of a hardcoded localhost URL: the React app
+    // issues this GET against CYPRESS_BASE_URL, so when the suite runs against a
+    // LAN IP (e.g. Jenkins agents bind to $PRIVATE_IP) a literal `localhost` match
+    // misses, the stub silently doesn't fire, the editor loads the real config,
+    // and Save then persists that unchanged config — making this command a no-op.
+    cy.intercept('GET', '**/api/am/admin/v4/tenant-config', {
         statusCode: 200,
         body: config
     });
