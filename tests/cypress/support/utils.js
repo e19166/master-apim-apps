@@ -150,7 +150,15 @@ export default class Utils {
     }
 
     static deployRevision(apiId, revisionId) {
-        const payload = `[{"name": "Default", "vhost": "localhost", "displayOnDevportal": true}]`;
+        // Derive the vhost from CYPRESS_BASE_URL so the payload matches the
+        // gateway environment's actual vhost. The Default env's vhost is computed
+        // from `[server] hostname` in deployment.toml — when Jenkins agents bind
+        // to $PRIVATE_IP the vhost becomes the IP, not "localhost", and a literal
+        // "localhost" payload silently fails to bind, leaving endpointURLs empty
+        // (which in turn hides the WSDL widget and #swagger-download-btn on SOAP
+        // API devportal pages).
+        const vhost = new URL(Cypress.config('baseUrl')).hostname;
+        const payload = `[{"name": "Default", "vhost": "${vhost}", "displayOnDevportal": true}]`;
 
         return new Cypress.Promise((resolve, reject) => {
             try {
