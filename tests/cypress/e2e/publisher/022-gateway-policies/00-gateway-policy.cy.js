@@ -29,7 +29,11 @@ describe("Gateway Policies", () => {
     it("Global Policy Operations", () => {
         // Add policy mapping
         cy.visit(`publisher/global-policies/create`, { timeout: Cypress.env('largeTimeout') });
-        cy.get('#outlined-required').click();
+        // The create page is a route-split bundle — on LAN-IP transport the asset fetch
+        // can finish after cy.visit() resolves but before React mounts the form. Without
+        // a largeTimeout here the default 4s window expires before `#outlined-required`
+        // appears, which is the failure seen in Run_21 (00-gateway-policy.cy.js:32).
+        cy.get('#outlined-required', { timeout: Cypress.env('largeTimeout') }).click();
         cy.get('#outlined-required').type('Global policy mapping 1');
         cy.get('#outlined-multiline-static').click();
         cy.get('#outlined-multiline-static').type('Global policy mapping 1 description');

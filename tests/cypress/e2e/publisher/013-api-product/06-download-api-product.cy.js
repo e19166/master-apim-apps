@@ -55,6 +55,12 @@ describe("Download API Product", () => {
             cy.get('#itest-id-apicontext-input').clear().type(apiName);
             cy.get('body').click(0,0);
             const version = doc.querySelector('#itest-id-apiversion-input').value;
+            // Wait for the typed values to settle before clicking Create — same race
+            // as 013/05: button can be enabled mid-render while validation is still in
+            // flight, the click fires, server rejects, URL never reaches overview
+            // (Run_21 failure at 06:60).
+            cy.get('#itest-id-apiname-input').should('have.value', apiName);
+            cy.get('#itest-id-apicontext-input').should('have.value', apiName);
             cy.get('#open-api-create-btn').should('not.have.class', 'Mui-disabled').click({ force: true });
 
             cy.url().should('contains', 'overview').then(url => {

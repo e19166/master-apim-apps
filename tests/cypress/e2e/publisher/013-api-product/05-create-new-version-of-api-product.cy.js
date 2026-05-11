@@ -58,6 +58,14 @@ describe("Create new API product version", () => {
             cy.get('#itest-id-apicontext-input').type(apiName);
             cy.get('#itest-id-apiversion-input').click();
             const version = doc.querySelector('#itest-id-apiversion-input').value;
+            // Wait for the typed values to actually settle in the input fields before
+            // clicking Create. The previous `.should('not.have.class','Mui-disabled')`
+            // alone is not sufficient: on LAN-IP transport the button can flip enabled
+            // briefly between renders while React validation is still in flight, the
+            // click fires, the server rejects, and the URL never navigates to overview
+            // (Run_21 failure at 05:63).
+            cy.get('#itest-id-apiname-input').should('have.value', apiName);
+            cy.get('#itest-id-apicontext-input').should('have.value', apiName);
             cy.get('#open-api-create-btn').should('not.have.class', 'Mui-disabled').click({ force: true });
 
             cy.url().should('contains', 'overview').then(url => {

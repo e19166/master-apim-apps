@@ -45,6 +45,13 @@ describe("Mock the api response and test it", () => {
         cy.wait(3000);
         cy.get('#itest-id-apiversion-input', {timeout: Cypress.env('largeTimeout')});
         cy.document().then((doc) => {
+            // Override the auto-filled API name (`Swagger Petstore - OpenAPI 3.0` from
+            // petstore-v3.json's info.title) with a random one. The original test left
+            // the name as-is, so any cleanup leak from a prior run of this spec would
+            // collide on the next run and disable the Create button (seen in Run_21's
+            // 013/03 failure, which uploads the same fixture).
+            cy.get('#itest-id-apiname-input').clear();
+            cy.get('#itest-id-apiname-input').type(apiName);
             cy.get('#itest-id-apicontext-input').clear();
             cy.get('#itest-id-apicontext-input').type(apiName);
             cy.get('#itest-id-apiversion-input').click();

@@ -50,6 +50,14 @@ describe("Mock the api response and test it", () => {
         cy.wait(3000);
         cy.get('#itest-id-apiversion-input', {timeout: Cypress.env('largeTimeout')});
         cy.document().then((doc) => {
+            // Override the auto-filled API name (`Swagger Petstore - OpenAPI 3.0` from
+            // petstore-v3.json's info.title) with a random one. Without this, any leftover
+            // `Swagger Petstore - OpenAPI 3.0` API from a prior spec (e.g., 013/02 whose
+            // UI-click delete can race with afterEach's curl) collides on duplicate-name
+            // validation and leaves the Create button disabled — the exact failure seen
+            // in Run_21 at 03-undeploy-new-revision-of-api-product.cy.js:58.
+            cy.get('#itest-id-apiname-input').clear();
+            cy.get('#itest-id-apiname-input').type(apiName);
             cy.get('#itest-id-apicontext-input').clear();
             cy.get('#itest-id-apicontext-input').type(apiName);
             cy.get('#itest-id-apiversion-input').click();
