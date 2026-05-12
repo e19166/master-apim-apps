@@ -104,12 +104,33 @@ sudo dpkg --configure -a
 NODE_VERSION=v20.18.0
 wget https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-linux-x64.tar.xz
 tar -xf node-${NODE_VERSION}-linux-x64.tar.xz
+# Symlink Node into both /usr/bin and /usr/local/bin: a stale node may exist in
+# /usr/local/bin (earlier in PATH than /usr/bin) on the Jenkins agent VM, so
+# replacing only /usr/bin/node leaves the wrong binary resolvable. Prepend the
+# tarball's bin dir to PATH and clear bash's command hash so the new node wins
+# regardless of how the agent's PATH is laid out. Without this, npm ci runs
+# under the agent's pre-existing Node 12 / npm 6 and fails to parse the npm 7+
+# lockfile, leaving node_modules uninstalled (seen in Runs 25/26).
 sudo rm -f /usr/bin/node /usr/bin/npm /usr/bin/npx
+sudo rm -f /usr/local/bin/node /usr/local/bin/npm /usr/local/bin/npx
 sudo ln -s $HOME/node-${NODE_VERSION}-linux-x64/bin/node /usr/bin/node
 sudo ln -s $HOME/node-${NODE_VERSION}-linux-x64/bin/npm /usr/bin/npm
 sudo ln -s $HOME/node-${NODE_VERSION}-linux-x64/bin/npx /usr/bin/npx
+sudo ln -s $HOME/node-${NODE_VERSION}-linux-x64/bin/node /usr/local/bin/node
+sudo ln -s $HOME/node-${NODE_VERSION}-linux-x64/bin/npm /usr/local/bin/npm
+sudo ln -s $HOME/node-${NODE_VERSION}-linux-x64/bin/npx /usr/local/bin/npx
+export PATH=$HOME/node-${NODE_VERSION}-linux-x64/bin:$PATH
+hash -r
 node -v
 npm -v
+# Fail fast if the resolved node is not the version we just installed, instead
+# of cascading through five "command not found" errors downstream.
+if [ "$(node -v)" != "${NODE_VERSION}" ]; then
+    echo "ERROR: node version mismatch — expected ${NODE_VERSION}, got $(node -v)"
+    echo "       which node: $(which node)"
+    echo "       PATH: $PATH"
+    exit 1
+fi
 sudo apt-get install libgtk2.0-0 libgtk-3-0 libgbm-dev libnotify-dev libgconf-2-4 libnss3 libxss1 libasound2 libxtst6 xauth xvfb -y
 export LC_CTYPE="en_US.UTF-8"
 cd $HOME
