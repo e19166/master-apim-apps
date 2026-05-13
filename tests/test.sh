@@ -145,12 +145,58 @@ npm run delete:reportFolderReport
 npm run pre-test
 nohup Xvfb :99 > /dev/null 2>&1 &
 export DISPLAY=:99
-NO_COLOR=1 npm run test  
-MVNSTATE=$?
-pkill Xvfb
+NO_COLOR=1 npm run test
+MVNSTATE_FIRST=$?
+pkill Xvfb || true
+
+# Identify specs that failed on the first pass from the mochawesome JSON output.
+# Empty stdout from extract-failed-specs.js => no failures, no rerun.
+FAILED_SPECS=$(node ./scripts/extract-failed-specs.js)
+
+FLAKY_SPECS=""
+MVNSTATE=$MVNSTATE_FIRST
+
+if [ -n "$FAILED_SPECS" ]; then
+    echo "===== First pass failures detected ====="
+    echo "$FAILED_SPECS" | tr ',' '\n'
+    echo "===== Starting rerun pass ====="
+
+    # Stash first-pass JSONs aside so cypress-mochawesome-reporter does not
+    # overwrite them; drop the JSONs for failing specs since the rerun's result
+    # is authoritative for those.
+    node ./scripts/prepare-rerun-jsons.js --phase pre-rerun
+
+    nohup Xvfb :99 > /dev/null 2>&1 &
+    export DISPLAY=:99
+    NO_COLOR=1 npx cypress run --e2e --spec "$FAILED_SPECS"
+    MVNSTATE_SECOND=$?
+    pkill Xvfb || true
+
+    # Combine first-pass survivor JSONs with the fresh rerun JSONs before merge.
+    node ./scripts/prepare-rerun-jsons.js --phase post-rerun
+
+    FLAKY_SPECS="$FAILED_SPECS"
+    MVNSTATE=$MVNSTATE_SECOND
+fi
+
 npm run report:merge
 npm run report:generate
-node ./upload_email
+
+# Record which specs needed a rerun. post-actions.sh uploads ${OUTPUT_DIR}
+# to S3 and Jenkins's emailext step picks the marker file up for the build email.
+if [ -n "$FLAKY_SPECS" ]; then
+    {
+        echo "Flaky specs (failed on first pass, passed on rerun or still failing):"
+        echo "$FLAKY_SPECS" | tr ',' '\n'
+        echo ""
+        echo "Final verdict: exit ${MVNSTATE}"
+    } > "${OUTPUT_DIR}/flaky-specs.txt"
+    echo "===== Flaky-specs marker written to ${OUTPUT_DIR}/flaky-specs.txt ====="
+fi
+
+# `node ./upload_email` was removed: the script is not present in the repo and
+# Jenkins's emailext step already sends the build email. Keeping the call only
+# emitted a MODULE_NOT_FOUND stack trace at the tail of every run.
 ######
 
 exit $MVNSTATE

@@ -181,53 +181,30 @@ export default class Utils {
 
 
     static deleteAPI(apiId) {
-        // todo need to remove this check after `console.err(err)` -> `console.err(err)` in Endpoints.jsx
-        Cypress.on('uncaught:exception', (err, runnable) => {
-            // returning false here prevents Cypress from
-            // failing the test
-            return false
-        });
-        return new Cypress.Promise((resolve, reject) => {
-            try {
-                Utils.getApiToken()
-                    .then((token) => {
-                        const curl = `curl -k -X DELETE \
+        // Skip the cleanup if the test never captured an id (attempt 1 of a retry
+        // can leave testApiID undefined). The previous implementation wrapped the
+        // cy chain in a hand-rolled Cypress.Promise and double-settled, which made
+        // Mocha's `done` callback fire twice and surfaced as the 005/02 phantom
+        // `after each` failure observed in Runs 28–32.
+        if (!apiId) return;
+        Cypress.on('uncaught:exception', () => false);
+        return Utils.getApiToken().then((token) => {
+            const curl = `curl -k -X DELETE \
                         -H "Content-Type: application/json" \
                         -H "Authorization: Bearer ${token}"  "${Cypress.config().baseUrl}/api/am/publisher/v4/apis/${apiId}"`;
-                        console.log(curl)
-                        cy.exec(curl).then(result => {
-                            console.log(result)
-                            resolve(result.stdout);
-                        })
-                    })
-            } catch (e) {
-                reject('Error while deleting api');
-            }
-        })
+            return cy.exec(curl, { failOnNonZeroExit: false });
+        });
     }
 
     static deleteAPIProduct(productId) {
-        // todo need to remove this check after `console.err(err)` -> `console.err(err)` in Endpoints.jsx
-        Cypress.on('uncaught:exception', (err, runnable) => {
-            // returning false here prevents Cypress from
-            // failing the test
-            return false
-        });
-        return new Cypress.Promise((resolve, reject) => {
-            try {
-                Utils.getApiToken()
-                    .then((token) => {
-                        const curl = `curl -k -X DELETE \
+        if (!productId) return;
+        Cypress.on('uncaught:exception', () => false);
+        return Utils.getApiToken().then((token) => {
+            const curl = `curl -k -X DELETE \
                         -H "Content-Type: application/json" \
                         -H "Authorization: Bearer ${token}"  "${Cypress.config().baseUrl}/api/am/publisher/v4/api-products/${productId}"`;
-                        cy.exec(curl).then(result => {
-                            resolve(result.stdout);
-                        })
-                    })
-            } catch (e) {
-                reject('Error while deleting api product');
-            }
-        })
+            return cy.exec(curl, { failOnNonZeroExit: false });
+        });
     }
 
     static getUserInfo() {
