@@ -188,6 +188,105 @@ fi
 # here (and would fail anyway because the plugin removes the .jsons folder when
 # it finishes). The `node ./upload_email` call was removed because the script is
 # not present in the repo and Jenkins's emailext step already sends build emails.
+
+# When the test pass fails, ssh into the CFN-deployed APIM EC2 and stream the
+# carbon logs into the Jenkins console. The CFN stack is destroyed by
+# post-actions.sh shortly after this script exits, so this is the only window
+# in which the per-deployment server logs can be captured. Without them, the
+# 013-api-product / 022-gateway-policies intermittent failures (see
+# INTERMITTENT_TEST_FAILURE_ANALYSIS_V3.md) cannot be disambiguated between
+# server-side residue, deployment-state race, and a 4.7.0 FE regression.
+dump_remote_carbon_logs() {
+    # Resolve the host from deployment.properties. The UI pipeline writes both
+    # WSO2InstanceName (=https://<public-dns>) and WSO2PublicIP. Prefer the IP —
+    # it skips DNS and is one less moving part on a possibly-degraded VM.
+    local wso2_ip wso2_os ssh_user key_file ssh_opts wso2_home
+    wso2_ip=$(get_prop 'WSO2PublicIP')
+    wso2_os=$(get_prop 'OperatingSystem')
+    if [ -z "$wso2_ip" ]; then
+        echo "[carbon-dump] WSO2PublicIP missing from deployment.properties — skipping."
+        return 0
+    fi
+    case "$wso2_os" in
+        Ubuntu) ssh_user=ubuntu ;;
+        CentOS) ssh_user=centos ;;
+        Rocky|RHEL8|RHEL9) ssh_user=rocky ;;
+        *)      ssh_user=ec2-user ;;
+    esac
+    key_file="${INPUT_DIR}/testgrid-key.pem"
+
+    # The integration pipeline keeps the shared SSH private key here; same one
+    # we want. xtrace would otherwise echo the AWS calls — turn it off across
+    # the credential-adjacent commands so the secret access key (which is in
+    # deployment.properties as s3secretKey) does not get printed twice.
+    set +o xtrace
+    aws s3 cp 's3://integration-testgrid-resources/testgrid-key.pem' "$key_file" --quiet \
+        || { echo "[carbon-dump] aws s3 cp of SSH key failed — skipping."; set -o xtrace; return 0; }
+    chmod 400 "$key_file"
+    set -o xtrace
+
+    ssh_opts="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+              -o ConnectTimeout=20 -o ServerAliveInterval=15 -i ${key_file}"
+    # PRODUCT_VERSION is prepended with '-' earlier in this script (see line ~87),
+    # so use it directly only if it's empty fall back. Re-read from properties to
+    # be safe: the CFN user-data unzips to /opt/testgrid/workspace/wso2am-${ver}.
+    local prod_version
+    prod_version=$(get_prop 'ProductVersion')
+    [ -z "$prod_version" ] && prod_version=4.7.0
+    wso2_home="/opt/testgrid/workspace/wso2am-${prod_version}"
+
+    echo ""
+    echo "===== Begin remote carbon log dump (${ssh_user}@${wso2_ip}, ${wso2_home}) ====="
+    set +e
+
+    timeout 30 ssh ${ssh_opts} "${ssh_user}@${wso2_ip}" \
+        'echo "uname: $(uname -a)"; echo "uptime: $(uptime)"; echo "free:"; free -m; echo "ls logs:"; sudo ls -lh '"${wso2_home}"'/repository/logs/ 2>&1 | head -30'
+
+    echo ""
+    echo "----- wso2carbon.log (tail 5000) -----"
+    timeout 120 ssh ${ssh_opts} "${ssh_user}@${wso2_ip}" \
+        'sudo tail -n 5000 '"${wso2_home}"'/repository/logs/wso2carbon.log 2>&1' \
+        || echo "[carbon-dump] wso2carbon.log fetch failed"
+
+    echo ""
+    echo "----- http_access_*.log (tail 2000, all handlers concatenated) -----"
+    timeout 60 ssh ${ssh_opts} "${ssh_user}@${wso2_ip}" \
+        'for f in '"${wso2_home}"'/repository/logs/http_access_*.log; do
+             [ -e "$f" ] || continue
+             echo "## $f"
+             sudo tail -n 2000 "$f" 2>&1
+         done' \
+        || echo "[carbon-dump] http_access fetch failed"
+
+    echo ""
+    echo "----- wso2carbon-trace-messages.log (tail 1000) -----"
+    timeout 60 ssh ${ssh_opts} "${ssh_user}@${wso2_ip}" \
+        'sudo tail -n 1000 '"${wso2_home}"'/repository/logs/wso2carbon-trace-messages.log 2>&1' \
+        || echo "[carbon-dump] trace-messages fetch failed (file may not exist on this deployment)"
+
+    echo ""
+    echo "----- audit.log (tail 500) -----"
+    timeout 30 ssh ${ssh_opts} "${ssh_user}@${wso2_ip}" \
+        'sudo tail -n 500 '"${wso2_home}"'/repository/logs/audit.log 2>&1' \
+        || echo "[carbon-dump] audit.log fetch failed"
+
+    echo ""
+    echo "----- per-tenant logs (carbon.super publisher / devportal, tail 500 each) -----"
+    timeout 60 ssh ${ssh_opts} "${ssh_user}@${wso2_ip}" \
+        'for f in '"${wso2_home}"'/repository/logs/tenants/*/wso2carbon.log; do
+             [ -e "$f" ] || continue
+             echo "## $f"
+             sudo tail -n 500 "$f" 2>&1
+         done' \
+        || echo "[carbon-dump] tenants fetch failed (no tenant logs on this run)"
+
+    set -e
+    echo "===== End remote carbon log dump ====="
+}
+
+if [ "${MVNSTATE}" -ne 0 ]; then
+    dump_remote_carbon_logs || true
+fi
 ######
 
 exit $MVNSTATE
