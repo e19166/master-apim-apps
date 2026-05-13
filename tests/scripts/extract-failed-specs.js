@@ -1,50 +1,30 @@
 #!/usr/bin/env node
 /*
- * Scans cypress-mochawesome-reporter JSON output and prints the comma-separated
- * list of spec files whose run contained one or more failing tests. Empty output
- * means "no failures, no rerun needed". Used by tests/test.sh to drive the
- * pipeline-side rerun pass for intermittent failures (013/03,05,06; 022/00;
- * devportal logout).
+ * Prints the comma-separated list of spec files that failed in the most recent
+ * cypress run. Source of truth is cypress/failed-specs.txt, written by the
+ * after:run callback registered in cypress.config.js (see setupNodeEvents).
+ * Empty stdout means "no failures, no rerun needed". Used by tests/test.sh to
+ * drive the pipeline-side rerun pass for intermittent failures (013/03,05,06;
+ * 022/00; devportal logout).
+ *
+ * Implementation note: an earlier version of this script scanned
+ * cypress/reports/html/.jsons/*.json directly, but the cypress-mochawesome-reporter
+ * plugin's after:run hook removes that directory before this script can run.
+ * The cypress after:run callback receives the run results in-process and is
+ * therefore the only reliable place to capture the failure list.
  */
 
 const fs = require('fs');
-const path = require('path');
 
-const REPORTS_DIR = process.argv[2] || 'cypress/reports/html/.jsons';
+const SOURCE = process.argv[2] || 'cypress/failed-specs.txt';
 
-function specPathFromResult(result) {
-    const raw = result && (result.fullFile || result.file);
-    if (!raw) return null;
-    // Cypress --spec accepts paths relative to the tests/ working directory.
-    // Normalise absolute paths down to "cypress/e2e/..." so the rerun invocation
-    // works regardless of where mochawesome wrote the absolute prefix from.
-    const idx = raw.indexOf('cypress/e2e/');
-    return idx >= 0 ? raw.slice(idx) : raw;
+if (!fs.existsSync(SOURCE)) {
+    // No file => no failures captured (or cypress never ran). Either way,
+    // there is nothing to retry.
+    process.exit(0);
 }
 
-function main() {
-    if (!fs.existsSync(REPORTS_DIR)) {
-        process.exit(0);
-    }
-    const failed = new Set();
-    const entries = fs.readdirSync(REPORTS_DIR).filter((f) => f.endsWith('.json'));
-    for (const name of entries) {
-        const full = path.join(REPORTS_DIR, name);
-        let parsed;
-        try {
-            parsed = JSON.parse(fs.readFileSync(full, 'utf8'));
-        } catch (e) {
-            process.stderr.write(`extract-failed-specs: could not parse ${full}: ${e.message}\n`);
-            continue;
-        }
-        const failures = parsed && parsed.stats && parsed.stats.failures;
-        if (!failures || failures <= 0) continue;
-        const spec = specPathFromResult(parsed.results && parsed.results[0]);
-        if (spec) failed.add(spec);
-    }
-    if (failed.size > 0) {
-        process.stdout.write(Array.from(failed).join(','));
-    }
+const contents = fs.readFileSync(SOURCE, 'utf8').trim();
+if (contents) {
+    process.stdout.write(contents);
 }
-
-main();

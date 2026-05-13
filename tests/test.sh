@@ -149,8 +149,8 @@ NO_COLOR=1 npm run test
 MVNSTATE_FIRST=$?
 pkill Xvfb || true
 
-# Identify specs that failed on the first pass from the mochawesome JSON output.
-# Empty stdout from extract-failed-specs.js => no failures, no rerun.
+# The cypress after:run callback in cypress.config.js wrote the list of failing
+# specs to cypress/failed-specs.txt. Empty output here => no failures, no rerun.
 FAILED_SPECS=$(node ./scripts/extract-failed-specs.js)
 
 FLAKY_SPECS=""
@@ -161,26 +161,15 @@ if [ -n "$FAILED_SPECS" ]; then
     echo "$FAILED_SPECS" | tr ',' '\n'
     echo "===== Starting rerun pass ====="
 
-    # Stash first-pass JSONs aside so cypress-mochawesome-reporter does not
-    # overwrite them; drop the JSONs for failing specs since the rerun's result
-    # is authoritative for those.
-    node ./scripts/prepare-rerun-jsons.js --phase pre-rerun
-
     nohup Xvfb :99 > /dev/null 2>&1 &
     export DISPLAY=:99
     NO_COLOR=1 npx cypress run --e2e --spec "$FAILED_SPECS"
     MVNSTATE_SECOND=$?
     pkill Xvfb || true
 
-    # Combine first-pass survivor JSONs with the fresh rerun JSONs before merge.
-    node ./scripts/prepare-rerun-jsons.js --phase post-rerun
-
     FLAKY_SPECS="$FAILED_SPECS"
     MVNSTATE=$MVNSTATE_SECOND
 fi
-
-npm run report:merge
-npm run report:generate
 
 # Record which specs needed a rerun. post-actions.sh uploads ${OUTPUT_DIR}
 # to S3 and Jenkins's emailext step picks the marker file up for the build email.
@@ -194,9 +183,11 @@ if [ -n "$FLAKY_SPECS" ]; then
     echo "===== Flaky-specs marker written to ${OUTPUT_DIR}/flaky-specs.txt ====="
 fi
 
-# `node ./upload_email` was removed: the script is not present in the repo and
-# Jenkins's emailext step already sends the build email. Keeping the call only
-# emitted a MODULE_NOT_FOUND stack trace at the tail of every run.
+# cypress-mochawesome-reporter's plugin already generated the merged HTML report
+# in its after:run hook, so npm run report:merge / report:generate are not needed
+# here (and would fail anyway because the plugin removes the .jsons folder when
+# it finishes). The `node ./upload_email` call was removed because the script is
+# not present in the repo and Jenkins's emailext step already sends build emails.
 ######
 
 exit $MVNSTATE

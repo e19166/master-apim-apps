@@ -1,4 +1,5 @@
 const { defineConfig } = require('cypress')
+const fs = require('fs')
 
 module.exports = defineConfig({
   chromeWebSecurity: false,
@@ -30,6 +31,25 @@ module.exports = defineConfig({
   e2e: {
     setupNodeEvents(on, config) {
       require('cypress-mochawesome-reporter/plugin')(on)
+      // Capture which specs failed in this run, before the mochawesome plugin's
+      // own after:run hook deletes cypress/reports/html/.jsons/. tests/test.sh
+      // reads this file to decide whether to fire a rerun pass on failed specs.
+      // Cypress supports multiple after:run handlers; this one runs alongside
+      // the mochawesome plugin's HTML generator without interfering.
+      on('after:run', (results) => {
+        if (!results || !Array.isArray(results.runs)) return;
+        const failed = results.runs
+          .filter((r) => r && r.stats && r.stats.failures > 0)
+          .map((r) => r.spec && (r.spec.relative || r.spec.name))
+          .filter(Boolean);
+        try {
+          fs.writeFileSync('cypress/failed-specs.txt', failed.join(','));
+        } catch (e) {
+          // Non-fatal: extract-failed-specs.js treats a missing file as
+          // "no failures" and skips the rerun pass.
+          console.error('Failed to write cypress/failed-specs.txt:', e.message);
+        }
+      });
       require('./cypress/plugins/index.js')(on, config)
       return config
     },
