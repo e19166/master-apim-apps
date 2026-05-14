@@ -101,7 +101,7 @@ sudo apt-get update -y
 sleep 300
 sudo killall apt apt-get dpkg
 sudo dpkg --configure -a
-NODE_VERSION=v20.18.0
+NODE_VERSION=v22.22.0
 wget https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-linux-x64.tar.xz
 tar -xf node-${NODE_VERSION}-linux-x64.tar.xz
 # Symlink Node into both /usr/bin and /usr/local/bin: a stale node may exist in
