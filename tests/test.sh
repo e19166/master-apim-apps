@@ -269,8 +269,18 @@ fetch_remote_carbon_logs() {
     fi
 
     local f
-    for f in "${tmpdir}"/logs/wso2carbon.log \
-             "${tmpdir}"/logs/http_access_*.log \
+    # wso2carbon.log: per-keystroke search-box autocomplete in some specs floods
+    # the log with Solr `SyntaxError: Cannot parse '*"<typed-text>*'` exceptions
+    # plus ~100-line stack traces each. On Run 40 those filled the entire
+    # tail-5000 window before reaching the actual 013/022 failure timestamps.
+    # Filter that family out and tail 20000 so the import-openapi error survives.
+    if [ -e "${tmpdir}/logs/wso2carbon.log" ]; then
+        echo ""
+        echo "----- wso2carbon.log (Solr-noise filtered, tail 20000) -----"
+        grep -v -E 'newapi.*Lexical error|registry\.indexing\.solr|SolrQueryParserBase|QueryParserTokenManager|org\.apache\.solr\.parser|org\.apache\.solr\.search\.LuceneQParser|org\.apache\.solr\.search\.QParser|org\.apache\.solr\.handler\.RequestHandlerBase' \
+            "${tmpdir}/logs/wso2carbon.log" | tail -n 20000
+    fi
+    for f in "${tmpdir}"/logs/http_access_*.log \
              "${tmpdir}"/logs/wso2carbon-trace-messages.log \
              "${tmpdir}"/logs/audit.log; do
         [ -e "$f" ] || continue
