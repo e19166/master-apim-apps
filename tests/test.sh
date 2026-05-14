@@ -189,12 +189,112 @@ fi
 # it finishes). The `node ./upload_email` call was removed because the script is
 # not present in the repo and Jenkins's emailext step already sends build emails.
 
-# Per-deployment carbon logs are pushed from the EC2 itself by the
-# dump-carbon-logs.service installed via the aws-apim CFN user-data, then
-# fetched + printed by the post block in testgrid-jenkins-library/main.groovy.
-# (We tried SSH from the agent in Run 37; the agent has no key for this CFN
-# template's KeyPairName=deployment-prod, so all 5 ssh attempts hit
-# "Permission denied (publickey)". The S3-roundtrip route avoids that.)
+# When the test failed, ask the EC2 to dump its carbon logs to S3 (via the
+# dump-carbon-logs-watcher.service installed by the aws-apim CFN user-data),
+# then download and print the result into this script's stdout — which is the
+# Jenkins pipeline console.
+#
+# We use this S3-roundtrip pattern because:
+#   - The agent has no SSH key for this CFN template's KeyPairName=deployment-prod.
+#   - The Jenkins job reads main.groovy from upstream wso2/testgrid-jenkins-library,
+#     so we can't rely on a post-block fetch in our fork.
+#   - The on-shutdown dump in the same CFN service runs too late — the agent has
+#     already exited test.sh and post-actions.sh has destroyed the stack by then.
+fetch_remote_carbon_logs() {
+    local s3_out instance_id trigger_path result_path tmpdir
+    s3_out=$(get_prop 'S3OutputBucketLocation')
+    instance_id=$(get_prop 'WSO2InstanceId')
+    if [ -z "$s3_out" ] || [ -z "$instance_id" ]; then
+        echo "[carbon-logs] S3OutputBucketLocation or WSO2InstanceId missing — skipping"
+        return 0
+    fi
+    trigger_path="s3://${s3_out}/dump-now"
+    result_path="s3://${s3_out}/carbon-logs/${instance_id}-carbon-logs.tar.gz"
+
+    set +o xtrace
+    set +e
+
+    echo ""
+    echo "===== Begin remote carbon log dump ====="
+    echo "[carbon-logs] cleaning any stale tarball at ${result_path}"
+    aws s3 rm "${result_path}" --quiet >/dev/null 2>&1
+
+    echo "[carbon-logs] writing trigger to ${trigger_path}"
+    if ! echo "$(date -u +%FT%TZ)" | aws s3 cp - "${trigger_path}" --quiet; then
+        echo "[carbon-logs] failed to write trigger flag — skipping"
+        echo "===== End remote carbon log dump ====="
+        set -o xtrace
+        set -e
+        return 0
+    fi
+
+    # Poll for the result tarball. Watcher checks every 5s, dump itself takes
+    # ~10-30s for a healthy log set; 18 iterations × 5s = 90s ceiling.
+    echo "[carbon-logs] polling ${result_path} (90s ceiling)"
+    local found=false i
+    for i in $(seq 1 18); do
+        sleep 5
+        if aws s3 ls "${result_path}" >/dev/null 2>&1; then
+            found=true
+            break
+        fi
+    done
+
+    if [ "$found" != "true" ]; then
+        echo "[carbon-logs] tarball did not appear in 90s — watcher may not be running on the EC2."
+        echo "[carbon-logs] check that aws-apim CFN template includes dump-carbon-logs-watcher.service."
+        echo "===== End remote carbon log dump ====="
+        set -o xtrace
+        set -e
+        return 0
+    fi
+
+    echo "[carbon-logs] downloading tarball"
+    tmpdir=$(mktemp -d)
+    if ! aws s3 cp "${result_path}" "${tmpdir}/carbon-logs.tar.gz" --quiet; then
+        echo "[carbon-logs] s3 cp failed"
+        rm -rf "${tmpdir}"
+        echo "===== End remote carbon log dump ====="
+        set -o xtrace
+        set -e
+        return 0
+    fi
+    if ! tar -xzf "${tmpdir}/carbon-logs.tar.gz" -C "${tmpdir}"; then
+        echo "[carbon-logs] tar extract failed"
+        rm -rf "${tmpdir}"
+        echo "===== End remote carbon log dump ====="
+        set -o xtrace
+        set -e
+        return 0
+    fi
+
+    local f
+    for f in "${tmpdir}"/logs/wso2carbon.log \
+             "${tmpdir}"/logs/http_access_*.log \
+             "${tmpdir}"/logs/wso2carbon-trace-messages.log \
+             "${tmpdir}"/logs/audit.log; do
+        [ -e "$f" ] || continue
+        echo ""
+        echo "----- $(basename "$f") (tail 5000) -----"
+        tail -n 5000 "$f"
+    done
+    for f in "${tmpdir}"/logs/tenants/*/wso2carbon.log; do
+        [ -e "$f" ] || continue
+        echo ""
+        echo "----- $f (tail 500) -----"
+        tail -n 500 "$f"
+    done
+
+    rm -rf "${tmpdir}"
+    aws s3 rm "${result_path}" --quiet >/dev/null 2>&1
+    echo "===== End remote carbon log dump ====="
+    set -o xtrace
+    set -e
+}
+
+if [ "${MVNSTATE}" -ne 0 ]; then
+    fetch_remote_carbon_logs || true
+fi
 ######
 
 exit $MVNSTATE
