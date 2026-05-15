@@ -22,7 +22,7 @@ module.exports = defineConfig({
   video: false,
   scrollBehavior: 'nearest',
   retries: {
-    runMode: 3,
+    runMode: 1,
     openMode: 0,
   },
   env: {

@@ -22,7 +22,12 @@ describe("Gateway Policies", () => {
 
     const { carbonUsername, carbonPassword } = Utils.getUserInfo();
 
-    before(function () {
+    // beforeEach (not before): Cypress clears cookies/storage between retry
+    // attempts (testIsolation), and a `before` hook does not re-run on retry —
+    // so any first-attempt failure left every retry unauthenticated, redirecting
+    // cy.visit to the IS login page and failing at `#outlined-required`
+    // (build #46). Re-login per attempt, matching every other spec in this suite.
+    beforeEach(function () {
         cy.loginToPublisher(carbonUsername, carbonPassword);
     })
 
@@ -57,14 +62,31 @@ describe("Gateway Policies", () => {
         cy.wait(2000);
 
         // deploy policy mapping to a gateway
+        cy.intercept('GET', '**/v4/gateway-policies?offset=0').as('policyList');
         cy.visit(`publisher/global-policies`, { timeout: Cypress.env('largeTimeout') });
+        // Wait for the list fetch so the table renders from fresh server state.
+        // Build #46: clicking deploy before the post-save reconcile settled hit a
+        // window where the UI re-fired POST /deploy for the already-deployed
+        // policy, the server returned 400, and the Deploy button reverted to
+        // Mui-disabled — causing element-cannot-be-interacted-with.
+        cy.wait('@policyList', { timeout: Cypress.env('largeTimeout') });
         cy.get('td button') // Get all buttons within <td> elements
             .first() // Select the first button found
             .click();
         cy.get('#multi-select').should('exist').should('be.visible');
         cy.get('#multi-select').click();
-        cy.contains('Default').click();
-        cy.get('[data-testid=policy-mapping-deploy-button]').click();
+        // Scope the gateway selection to the open MUI dropdown listbox. A bare
+        // cy.contains('Default') can match a "Default" deployed-gateway chip
+        // already rendered in a table row instead of the dropdown option.
+        cy.get('[role=listbox]').contains('Default').click();
+        // Assert the Deploy button is genuinely enabled before clicking. Cypress
+        // retries this chain for defaultCommandTimeout, riding out the brief
+        // 400 -> disabled flicker. No {force:true}: forcing the click would send
+        // a no-op the React disabled handler ignores and reproduce build #46.
+        cy.get('[data-testid=policy-mapping-deploy-button]')
+            .should('not.have.class', 'Mui-disabled')
+            .should('be.enabled')
+            .click();
         cy.get('[data-testid=deploy-to-gateway-button]', { timeout: Cypress.env('largeTimeout') }).click();
 
         // update policy mapping
