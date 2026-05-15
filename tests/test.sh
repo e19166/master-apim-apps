@@ -305,6 +305,20 @@ fetch_remote_carbon_logs() {
 if [ "${MVNSTATE}" -ne 0 ]; then
     fetch_remote_carbon_logs || true
 fi
+
+# Ship Cypress diagnostic artifacts (screenshots, mochawesome HTML) to S3 via
+# ${OUTPUT_DIR}. post-actions.sh in testgrid-jenkins-library uploads this dir
+# recursively. Without this, failed runs archive only server-side carbon logs,
+# and the UI-side root cause for failures like the 013-api-product timeouts in
+# build #45 has no visual evidence.
+if [ -n "${OUTPUT_DIR}" ]; then
+    if [ -d "${HOME}/cypress/screenshots" ]; then
+        cp -r "${HOME}/cypress/screenshots" "${OUTPUT_DIR}/cypress-screenshots" 2>/dev/null || true
+    fi
+    if [ -d "${HOME}/cypress/reports/html" ]; then
+        cp -r "${HOME}/cypress/reports/html" "${OUTPUT_DIR}/cypress-report" 2>/dev/null || true
+    fi
+fi
 ######
 
 exit $MVNSTATE
