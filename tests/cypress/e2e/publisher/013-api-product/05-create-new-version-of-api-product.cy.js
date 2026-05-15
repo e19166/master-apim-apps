@@ -23,22 +23,22 @@ describe("Create new API product version", () => {
         return false;
     });
     const { publisher, password, } = Utils.getUserInfo();
-    const apiName = Utils.generateName();
-    const productName = Utils.generateName();
     const productVersion = '1.0.0';
     const newVersion = '2.0.0';
+    // Per-attempt unique names (see build #47): a describe-scope constant is
+    // reused across retries, so a leaked API/Product poisons every retry with a
+    // deterministic import-openapi 400.
+    let apiName;
+    let productName;
     let testApiID;
 
     beforeEach(function () {
+        apiName = `${Utils.generateName()}-${Utils.generateRandomNumber()}`;
+        productName = `${Utils.generateName()}-${Utils.generateRandomNumber()}`;
         cy.loginToPublisher(publisher, password);
     })
 
-    it("Create new API product version", {
-        retries: {
-            runMode: 3,
-            openMode: 0,
-        },
-    }, () => {
+    it("Create new API product version", () => {
         // create a new api
         cy.visit(`/publisher/apis/create/openapi`, { timeout: Cypress.env('largeTimeout') }).wait(5000);
         cy.get('#open-api-file-select-radio').click();
@@ -58,15 +58,16 @@ describe("Create new API product version", () => {
             cy.get('#itest-id-apicontext-input').type(apiName);
             cy.get('#itest-id-apiversion-input').click();
             const version = doc.querySelector('#itest-id-apiversion-input').value;
-            // Wait for the typed values to actually settle in the input fields before
-            // clicking Create. The previous `.should('not.have.class','Mui-disabled')`
-            // alone is not sufficient: on LAN-IP transport the button can flip enabled
-            // briefly between renders while React validation is still in flight, the
-            // click fires, the server rejects, and the URL never navigates to overview
-            // (Run_21 failure at 05:63).
+            // Wait for the typed values to settle, then assert on the
+            // import-openapi response (build #47): a server 400 used to surface
+            // only as a misleading 100s URL-poll timeout. No {force:true} — a
+            // forced click on a disabled button is a silent no-op (build #46).
             cy.get('#itest-id-apiname-input').should('have.value', apiName);
             cy.get('#itest-id-apicontext-input').should('have.value', apiName);
-            cy.get('#open-api-create-btn').should('not.have.class', 'Mui-disabled').click({ force: true });
+            cy.intercept('POST', '**/apis/import-openapi').as('importOpenApi');
+            cy.get('#open-api-create-btn').should('not.have.class', 'Mui-disabled').should('be.enabled').click();
+            cy.wait('@importOpenApi', { timeout: Cypress.env('largeTimeout') })
+                .its('response.statusCode').should('eq', 201);
 
             cy.url().should('contains', 'overview').then(url => {
                 testApiID = /apis\/(.*?)\/overview/.exec(url)[1];
@@ -134,6 +135,6 @@ describe("Create new API product version", () => {
         });
     });
     afterEach(() => {
-        Utils.deleteAPI(testApiID);
+        Utils.cleanupProductAndApi(productName, apiName);
     })
 })

@@ -207,6 +207,41 @@ export default class Utils {
         });
     }
 
+    static cleanupProductAndApi(productName, apiName) {
+        // Build #47 root cause fix: a 013-api-product attempt that fails after
+        // creating the API + API Product leaves both behind — afterEach's plain
+        // deleteAPI(testApiID) cannot remove the API (APIM blocks deletion while
+        // a Product references its resources) and testApiID is usually undefined
+        // on the failing attempt anyway. Clean up by NAME, Product first then API,
+        // independent of where the test failed or whether an id was captured.
+        if (!productName && !apiName) return;
+        Cypress.on('uncaught:exception', () => false);
+        return Utils.getApiToken().then((token) => {
+            const base = `${Cypress.config().baseUrl}/api/am/publisher/v4`;
+            const auth = `-H "Authorization: Bearer ${token}"`;
+            const deleteAllMatching = (listUrl, path) =>
+                cy.exec(`curl -k -s ${auth} "${listUrl}"`, { failOnNonZeroExit: false }).then((res) => {
+                    let ids = [];
+                    try {
+                        ids = (JSON.parse(res.stdout).list || []).map((x) => x.id).filter(Boolean);
+                    } catch (e) {
+                        // empty/non-JSON body — nothing to delete
+                    }
+                    const cmd = ids
+                        .map((id) => `curl -k -s -o /dev/null -X DELETE ${auth} "${base}/${path}/${id}"`)
+                        .join(' ; ') || 'true';
+                    return cy.exec(cmd, { failOnNonZeroExit: false });
+                });
+            // Products must be deleted before the API: APIM refuses to delete an
+            // API whose resources are bound to an API Product.
+            return deleteAllMatching(
+                `${base}/api-products?query=${encodeURIComponent(productName || '')}&limit=50`, 'api-products'
+            ).then(() => deleteAllMatching(
+                `${base}/apis?query=${encodeURIComponent('name:' + (apiName || ''))}&limit=50`, 'apis'
+            ));
+        });
+    }
+
     static getUserInfo() {
         return {
             publisher: 'publisher',

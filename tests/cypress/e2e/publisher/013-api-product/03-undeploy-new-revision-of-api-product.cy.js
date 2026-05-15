@@ -18,20 +18,22 @@ import Utils from "@support/utils";
 
 describe("Mock the api response and test it", () => {
     const { publisher, password, } = Utils.getUserInfo();
-    const productName = Utils.generateName();
     const productVersion = '1.0.0';
-    const apiName = Utils.generateName();
+    // Generated per attempt in beforeEach (not as a describe-scope const): a
+    // describe-scope constant is reused across every Cypress retry, so once an
+    // attempt leaks an API/Product with that name, all retries collide on it and
+    // import-openapi returns 400 forever (build #47). A fresh unique name per
+    // attempt breaks that cascade.
+    let productName;
+    let apiName;
     let testApiID;
     beforeEach(function () {
+        productName = `${Utils.generateName()}-${Utils.generateRandomNumber()}`;
+        apiName = `${Utils.generateName()}-${Utils.generateRandomNumber()}`;
         cy.loginToPublisher(publisher, password);
     })
 
-    it("Mock the api response and test it", {
-        retries: {
-            runMode: 3,
-            openMode: 0,
-        },
-    }, () => {
+    it("Mock the api response and test it", () => {
         Cypress.on('uncaught:exception', (err, runnable) => {
             // returning false here prevents Cypress from
             // failing the test
@@ -62,8 +64,15 @@ describe("Mock the api response and test it", () => {
             cy.get('#itest-id-apicontext-input').type(apiName);
             cy.get('#itest-id-apiversion-input').click();
             const version = doc.querySelector('#itest-id-apiversion-input').value;
-            // finish the wizard
-            cy.get('#open-api-create-btn').should('not.have.class', 'Mui-disabled').click({force:true});
+            // finish the wizard. Assert on the import-openapi response itself
+            // rather than only polling the URL: a server 400 (build #47) used to
+            // surface as a misleading 100s "URL never contained overview" timeout.
+            // No {force:true} — a forced click on a disabled button is a silent
+            // no-op (build #46); let a genuine disabled state fail fast here.
+            cy.intercept('POST', '**/apis/import-openapi').as('importOpenApi');
+            cy.get('#open-api-create-btn').should('not.have.class', 'Mui-disabled').should('be.enabled').click();
+            cy.wait('@importOpenApi', { timeout: Cypress.env('largeTimeout') })
+                .its('response.statusCode').should('eq', 201);
             cy.url().should('contains', 'overview').then(url => {
                 testApiID = /apis\/(.*?)\/overview/.exec(url)[1];
                 cy.log("API ID", testApiID);
@@ -125,6 +134,6 @@ describe("Mock the api response and test it", () => {
         });
     });
     afterEach(() => {
-        Utils.deleteAPI(testApiID);
+        Utils.cleanupProductAndApi(productName, apiName);
     })
 })
