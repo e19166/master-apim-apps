@@ -63,8 +63,16 @@ describe("Download API Product", () => {
             cy.get('#itest-id-apicontext-input').should('have.value', apiName);
             cy.intercept('POST', '**/apis/import-openapi').as('importOpenApi');
             cy.get('#open-api-create-btn').should('not.have.class', 'Mui-disabled').should('be.enabled').click();
-            cy.wait('@importOpenApi', { timeout: Cypress.env('largeTimeout') })
-                .its('response.statusCode').should('eq', 201);
+            cy.wait('@importOpenApi', { timeout: Cypress.env('largeTimeout') }).then((interception) => {
+                const sc = interception && interception.response && interception.response.statusCode;
+                if (sc !== 201) {
+                    // Build #50: import-openapi 400 has no server-side ERROR log;
+                    // the response body is the only place the real APIM reason
+                    // appears. Emit it to the Jenkins pipeline console.
+                    cy.task('log', `[import-openapi] status=${sc} body=${JSON.stringify(interception && interception.response && interception.response.body)}`);
+                }
+                expect(sc, 'import-openapi response status').to.eq(201);
+            });
 
             cy.url().should('contains', 'overview').then(url => {
                 testApiID = /apis\/(.*?)\/overview/.exec(url)[1];

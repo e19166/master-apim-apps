@@ -74,11 +74,19 @@ describe("Gateway Policies", () => {
             .first() // Select the first button found
             .click();
         cy.get('#multi-select').should('exist').should('be.visible');
+        // Let the gateway environment list finish loading before opening the
+        // dropdown. Build #50: the react-autosuggest popup (#react-autowhatever-1)
+        // opened before the gateway list populated, so the 'Default' option was
+        // never present and the scoped contains() timed out at line 81.
+        cy.wait(5000);
         cy.get('#multi-select').click();
-        // Scope the gateway selection to the open MUI dropdown listbox. A bare
+        // Scope the gateway selection to the open dropdown popup. A bare
         // cy.contains('Default') can match a "Default" deployed-gateway chip
-        // already rendered in a table row instead of the dropdown option.
-        cy.get('[role=listbox]').contains('Default').click();
+        // already rendered in a table row instead of the dropdown option. Use a
+        // large timeout so the assertion keeps retrying while options populate.
+        cy.get('[role=listbox]', { timeout: Cypress.env('largeTimeout') })
+            .contains('Default')
+            .click();
         // Assert the Deploy button is genuinely enabled before clicking. Cypress
         // retries this chain for defaultCommandTimeout, riding out the brief
         // 400 -> disabled flicker. No {force:true}: forcing the click would send

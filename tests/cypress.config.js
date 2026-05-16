@@ -50,6 +50,16 @@ module.exports = defineConfig({
           console.error('Failed to write cypress/failed-specs.txt:', e.message);
         }
       });
+      // Print a message to the cypress-run stdout (the Jenkins pipeline
+      // console). cy.log only shows in the Runner UI/screenshots, so a node
+      // task is the only way to surface things like a failing API response
+      // body in the build log.
+      on('task', {
+        log(message) {
+          console.log(message)
+          return null
+        },
+      })
       require('./cypress/plugins/index.js')(on, config)
       return config
     },
