@@ -242,6 +242,44 @@ export default class Utils {
         });
     }
 
+    static purgeGatewayPolicies(nameFilter) {
+        // Build #52 root cause fix: 022-gateway-policies hardcoded the mapping
+        // name and had no teardown, so a failed attempt left "Global policy
+        // mapping 1" deployed to the only gateway ("Default"). Subsequent runs
+        // then saw the deploy dropdown render "No options" (Default already
+        // taken) and timed out. Undeploy from every gateway, then DELETE — by
+        // name when given (afterEach), or ALL mappings when not (suite before(),
+        // to free "Default" even from orphans of older runs/the old hardcoded
+        // name). Independent of where the test failed.
+        Cypress.on('uncaught:exception', () => false);
+        return Utils.getApiToken().then((token) => {
+            const base = `${Cypress.config().baseUrl}/api/am/publisher/v4`;
+            const auth = `-H "Authorization: Bearer ${token}"`;
+            return cy.exec(`curl -k -s ${auth} "${base}/gateway-policies?limit=50&offset=0"`, { failOnNonZeroExit: false }).then((res) => {
+                let mappings = [];
+                try {
+                    mappings = (JSON.parse(res.stdout).list || []).filter(Boolean);
+                } catch (e) {
+                    // empty/non-JSON body — nothing to purge
+                }
+                if (nameFilter) {
+                    mappings = mappings.filter((m) => (m.displayName || m.name) === nameFilter);
+                }
+                const cmds = mappings.flatMap((m) => {
+                    const labels = (m.appliedGatewayLabels || ['Default']);
+                    // Undeploy from each gateway first: APIM blocks deleting a
+                    // mapping that is still deployed. gatewayDeployment:false on
+                    // the deploy endpoint is the undeploy operation.
+                    const undeployBody = JSON.stringify(labels.map((l) => ({ gatewayLabel: l, gatewayDeployment: false })));
+                    const undeploy = `curl -k -s -o /dev/null -X POST ${auth} -H "Content-Type: application/json" -d '${undeployBody}' "${base}/gateway-policies/${m.id}/deploy"`;
+                    const del = `curl -k -s -o /dev/null -X DELETE ${auth} "${base}/gateway-policies/${m.id}"`;
+                    return [undeploy, del];
+                });
+                return cy.exec(cmds.join(' ; ') || 'true', { failOnNonZeroExit: false });
+            });
+        });
+    }
+
     static getUserInfo() {
         return {
             publisher: 'publisher',

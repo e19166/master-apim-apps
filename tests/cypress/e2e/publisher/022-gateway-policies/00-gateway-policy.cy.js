@@ -21,6 +21,12 @@ import Utils from "@support/utils";
 describe("Gateway Policies", () => {
 
     const { carbonUsername, carbonPassword } = Utils.getUserInfo();
+    // Per-attempt unique name (build #52): the spec hardcoded "Global policy
+    // mapping 1" and had no teardown, so a failed attempt left it deployed to
+    // the only gateway ("Default"); the next run's deploy dropdown then showed
+    // "No options" and timed out. A fresh name per attempt + the purge below
+    // break that cascade.
+    let policyName;
 
     // beforeEach (not before): Cypress clears cookies/storage between retry
     // attempts (testIsolation), and a `before` hook does not re-run on retry —
@@ -28,7 +34,16 @@ describe("Gateway Policies", () => {
     // cy.visit to the IS login page and failing at `#outlined-required`
     // (build #46). Re-login per attempt, matching every other spec in this suite.
     beforeEach(function () {
+        policyName = `${Utils.generateName()}-${Utils.generateRandomNumber()}`;
         cy.loginToPublisher(carbonUsername, carbonPassword);
+        // Purge ALL gateway-policy mappings before each attempt. This frees the
+        // "Default" gateway even from orphans left by a previous run or the old
+        // hardcoded-name spec, so the deploy dropdown always has options.
+        Utils.purgeGatewayPolicies();
+    })
+
+    afterEach(() => {
+        Utils.purgeGatewayPolicies(policyName);
     })
 
     it("Global Policy Operations", () => {
@@ -39,9 +54,9 @@ describe("Gateway Policies", () => {
         // a largeTimeout here the default 4s window expires before `#outlined-required`
         // appears, which is the failure seen in Run_21 (00-gateway-policy.cy.js:32).
         cy.get('#outlined-required', { timeout: Cypress.env('largeTimeout') }).click();
-        cy.get('#outlined-required').type('Global policy mapping 1');
+        cy.get('#outlined-required').type(policyName);
         cy.get('#outlined-multiline-static').click();
-        cy.get('#outlined-multiline-static').type('Global policy mapping 1 description');
+        cy.get('#outlined-multiline-static').type(`${policyName} description`);
         cy.get('#request-tab').click();
         const dataTransfer = new DataTransfer();
         cy.contains('Add Header', { timeout: Cypress.env('largeTimeout') }).trigger('dragstart', {
@@ -74,19 +89,14 @@ describe("Gateway Policies", () => {
             .first() // Select the first button found
             .click();
         cy.get('#multi-select').should('exist').should('be.visible');
-        // Let the gateway environment list finish loading before opening the
-        // dropdown. Build #50: the react-autosuggest popup (#react-autowhatever-1)
-        // opened before the gateway list populated, so the 'Default' option was
-        // never present and the scoped contains() timed out at line 81.
-        cy.wait(5000);
         cy.get('#multi-select').click();
         // Scope the gateway selection to the open dropdown popup. A bare
         // cy.contains('Default') can match a "Default" deployed-gateway chip
-        // already rendered in a table row instead of the dropdown option. Use a
-        // large timeout so the assertion keeps retrying while options populate.
-        cy.get('[role=listbox]', { timeout: Cypress.env('largeTimeout') })
-            .contains('Default')
-            .click();
+        // already rendered in a table row instead of the dropdown option. The
+        // option is guaranteed present now that purgeGatewayPolicies() freed the
+        // "Default" gateway in beforeEach (build #52: it showed "No options"
+        // because an orphaned policy still held Default).
+        cy.get('[role=listbox]').contains('Default').click();
         // Assert the Deploy button is genuinely enabled before clicking. Cypress
         // retries this chain for defaultCommandTimeout, riding out the brief
         // 400 -> disabled flicker. No {force:true}: forcing the click would send
@@ -142,7 +152,7 @@ describe("Gateway Policies", () => {
         cy.get('[data-testid=policy-mapping-delete-confirmation-button]', { timeout: Cypress.env('largeTimeout') }).click();
         cy.contains('Policy deleted successfully').should('be.visible');
         cy.visit(`publisher/global-policies`, { timeout: Cypress.env('largeTimeout') });
-        cy.contains('Global policy mapping 1').should('not.exist');
+        cy.contains(policyName).should('not.exist');
 
         cy.logoutFromPublisher();
     });
