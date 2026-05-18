@@ -33,9 +33,16 @@ describe("Create new API product version", () => {
     let testApiID;
 
     beforeEach(function () {
-        apiName = `${Utils.generateName()}-${Utils.generateRandomNumber()}`;
-        productName = `${Utils.generateName()}-${Utils.generateRandomNumber()}`;
+        // Stable 'apipstest'/'prodpstest' prefixes (build #57): let
+        // purgePetstoreArtifacts find leftovers from sibling specs or prior
+        // attempts regardless of the random suffix, so the read:pets/write:pets
+        // scopes are free before this import.
+        apiName = `apipstest${Utils.generateRandomNumber()}`;
+        productName = `prodpstest${Utils.generateRandomNumber()}`;
         cy.loginToPublisher(publisher, password);
+        // Free the petstore scopes tenant-wide before importing. beforeEach
+        // (not before): must re-run on every Cypress retry attempt.
+        Utils.purgePetstoreArtifacts();
     })
 
     it("Create new API product version", () => {

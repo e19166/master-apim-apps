@@ -242,6 +242,49 @@ export default class Utils {
         });
     }
 
+    static purgePetstoreArtifacts() {
+        // Build #57 root cause fix. petstore-v3.json declares OAuth2 scopes
+        // read:pets / write:pets; APIM registers them as LOCAL scopes on the
+        // imported API. A second petstore import while another API still owns
+        // those scopes fails with 400 "Scope already assigned locally by
+        // another API". The scope-holding API survives because its deletion is
+        // blocked while an API Product references its resources (or it's a
+        // 004/07 leftover). Purge ALL petstore artifacts tenant-wide before
+        // each attempt: API Products first (they block API deletion), then the
+        // petstore APIs (which frees read:pets / write:pets). Stable handles
+        // that survive the per-attempt random suffix:
+        //   products -> name starts with 'prodpstest'
+        //   apis     -> name starts with 'apipstest' (013 specs override name)
+        //               or 'SwaggerPetstore' (004/07 keeps the petstore title)
+        Cypress.on('uncaught:exception', () => false);
+        return Utils.getApiToken().then((token) => {
+            const base = `${Cypress.config().baseUrl}/api/am/publisher/v4`;
+            const auth = `-H "Authorization: Bearer ${token}"`;
+            const delMatching = (path, query, prefixes) =>
+                cy.exec(`curl -k -s ${auth} "${base}/${path}?query=${encodeURIComponent(query)}&limit=50"`, { failOnNonZeroExit: false })
+                    .then((res) => {
+                        let ids = [];
+                        try {
+                            ids = (JSON.parse(res.stdout).list || [])
+                                .filter((x) => prefixes.some((p) => (x.name || '').startsWith(p)))
+                                .map((x) => x.id)
+                                .filter(Boolean);
+                        } catch (e) {
+                            // empty/non-JSON body — nothing to delete
+                        }
+                        const cmd = ids
+                            .map((id) => `curl -k -s -o /dev/null -X DELETE ${auth} "${base}/${path}/${id}"`)
+                            .join(' ; ') || 'true';
+                        return cy.exec(cmd, { failOnNonZeroExit: false });
+                    });
+            // Products first: APIM refuses to delete an API whose resources are
+            // bound to an API Product.
+            return delMatching('api-products', 'prodpstest', ['prodpstest'])
+                .then(() => delMatching('apis', 'name:apipstest', ['apipstest']))
+                .then(() => delMatching('apis', 'name:SwaggerPetstore', ['SwaggerPetstore']));
+        });
+    }
+
     static purgeGatewayPolicies(nameFilter) {
         // Build #52 root cause fix: 022-gateway-policies hardcoded the mapping
         // name and had no teardown, so a failed attempt left "Global policy
