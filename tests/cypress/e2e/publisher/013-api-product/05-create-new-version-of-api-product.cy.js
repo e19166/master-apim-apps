@@ -25,23 +25,18 @@ describe("Create new API product version", () => {
     const { publisher, password, } = Utils.getUserInfo();
     const productVersion = '1.0.0';
     const newVersion = '2.0.0';
-    // Per-attempt unique names (see build #47): a describe-scope constant is
-    // reused across retries, so a leaked API/Product poisons every retry with a
-    // deterministic import-openapi 400.
+    // Per-attempt unique names so a leaked API/Product doesn't poison every retry.
     let apiName;
     let productName;
     let testApiID;
 
     beforeEach(function () {
-        // Stable 'apipstest'/'prodpstest' prefixes (build #57): let
-        // purgePetstoreArtifacts find leftovers from sibling specs or prior
-        // attempts regardless of the random suffix, so the read:pets/write:pets
-        // scopes are free before this import.
+        // Stable apipstest/prodpstest prefixes so purgePetstoreArtifacts can
+        // find leftovers regardless of the random suffix.
         apiName = `apipstest${Utils.generateRandomNumber()}`;
         productName = `prodpstest${Utils.generateRandomNumber()}`;
         cy.loginToPublisher(publisher, password);
-        // Free the petstore scopes tenant-wide before importing. beforeEach
-        // (not before): must re-run on every Cypress retry attempt.
+        // Free the petstore scopes before import; beforeEach so it re-runs per retry.
         Utils.purgePetstoreArtifacts();
     })
 
@@ -65,10 +60,9 @@ describe("Create new API product version", () => {
             cy.get('#itest-id-apicontext-input').type(apiName);
             cy.get('#itest-id-apiversion-input').click();
             const version = doc.querySelector('#itest-id-apiversion-input').value;
-            // Wait for the typed values to settle, then assert on the
-            // import-openapi response (build #47): a server 400 used to surface
-            // only as a misleading 100s URL-poll timeout. No {force:true} — a
-            // forced click on a disabled button is a silent no-op (build #46).
+            // Assert on the import-openapi response, not just the URL: a server
+            // 400 used to surface as a misleading 100s URL-poll timeout. No
+            // {force:true} so a genuinely disabled button fails fast.
             cy.get('#itest-id-apiname-input').should('have.value', apiName);
             cy.get('#itest-id-apicontext-input').should('have.value', apiName);
             cy.intercept('POST', '**/apis/import-openapi').as('importOpenApi');
@@ -76,9 +70,8 @@ describe("Create new API product version", () => {
             cy.wait('@importOpenApi', { timeout: Cypress.env('largeTimeout') }).then((interception) => {
                 const sc = interception && interception.response && interception.response.statusCode;
                 if (sc !== 201) {
-                    // Build #50: import-openapi 400 has no server-side ERROR log;
-                    // the response body is the only place the real APIM reason
-                    // appears. Emit it to the Jenkins pipeline console.
+                    // The 400 has no server-side ERROR log; the response body is
+                    // the only place the real reason appears.
                     cy.task('log', `[import-openapi] status=${sc} body=${JSON.stringify(interception && interception.response && interception.response.body)}`);
                 }
                 expect(sc, 'import-openapi response status').to.eq(201);

@@ -21,24 +21,17 @@ import Utils from "@support/utils";
 describe("Gateway Policies", () => {
 
     const { carbonUsername, carbonPassword } = Utils.getUserInfo();
-    // Per-attempt unique name (build #52): the spec hardcoded "Global policy
-    // mapping 1" and had no teardown, so a failed attempt left it deployed to
-    // the only gateway ("Default"); the next run's deploy dropdown then showed
-    // "No options" and timed out. A fresh name per attempt + the purge below
-    // break that cascade.
+    // Per-attempt unique name so a leftover mapping doesn't hold the only
+    // gateway and leave the next run's deploy dropdown empty.
     let policyName;
 
-    // beforeEach (not before): Cypress clears cookies/storage between retry
-    // attempts (testIsolation), and a `before` hook does not re-run on retry —
-    // so any first-attempt failure left every retry unauthenticated, redirecting
-    // cy.visit to the IS login page and failing at `#outlined-required`
-    // (build #46). Re-login per attempt, matching every other spec in this suite.
+    // beforeEach (not before) so login re-runs on every retry attempt; Cypress
+    // clears cookies between attempts and a before hook would not re-run.
     beforeEach(function () {
         policyName = `${Utils.generateName()}-${Utils.generateRandomNumber()}`;
         cy.loginToPublisher(carbonUsername, carbonPassword);
-        // Purge ALL gateway-policy mappings before each attempt. This frees the
-        // "Default" gateway even from orphans left by a previous run or the old
-        // hardcoded-name spec, so the deploy dropdown always has options.
+        // Purge all mappings so the "Default" gateway is free even from orphans
+        // of a previous run, keeping the deploy dropdown populated.
         Utils.purgeGatewayPolicies();
     })
 
@@ -49,10 +42,8 @@ describe("Gateway Policies", () => {
     it("Global Policy Operations", () => {
         // Add policy mapping
         cy.visit(`publisher/global-policies/create`, { timeout: Cypress.env('largeTimeout') });
-        // The create page is a route-split bundle — on LAN-IP transport the asset fetch
-        // can finish after cy.visit() resolves but before React mounts the form. Without
-        // a largeTimeout here the default 4s window expires before `#outlined-required`
-        // appears, which is the failure seen in Run_21 (00-gateway-policy.cy.js:32).
+        // largeTimeout: the create page is a lazy bundle that can mount after
+        // cy.visit() resolves, past the default 4s window on LAN-IP transport.
         cy.get('#outlined-required', { timeout: Cypress.env('largeTimeout') }).click();
         cy.get('#outlined-required').type(policyName);
         cy.get('#outlined-multiline-static').click();
@@ -79,28 +70,19 @@ describe("Gateway Policies", () => {
         // deploy policy mapping to a gateway
         cy.intercept('GET', '**/v4/gateway-policies?offset=0').as('policyList');
         cy.visit(`publisher/global-policies`, { timeout: Cypress.env('largeTimeout') });
-        // Wait for the list fetch so the table renders from fresh server state.
-        // Build #46: clicking deploy before the post-save reconcile settled hit a
-        // window where the UI re-fired POST /deploy for the already-deployed
-        // policy, the server returned 400, and the Deploy button reverted to
-        // Mui-disabled — causing element-cannot-be-interacted-with.
+        // Wait for the list fetch so the table renders from fresh server state,
+        // avoiding a deploy click before the post-save reconcile settles.
         cy.wait('@policyList', { timeout: Cypress.env('largeTimeout') });
         cy.get('td button') // Get all buttons within <td> elements
             .first() // Select the first button found
             .click();
         cy.get('#multi-select').should('exist').should('be.visible');
         cy.get('#multi-select').click();
-        // Scope the gateway selection to the open dropdown popup. A bare
-        // cy.contains('Default') can match a "Default" deployed-gateway chip
-        // already rendered in a table row instead of the dropdown option. The
-        // option is guaranteed present now that purgeGatewayPolicies() freed the
-        // "Default" gateway in beforeEach (build #52: it showed "No options"
-        // because an orphaned policy still held Default).
+        // Scope to the dropdown popup so a bare cy.contains('Default') can't
+        // match a "Default" chip already rendered in a table row.
         cy.get('[role=listbox]').contains('Default').click();
-        // Assert the Deploy button is genuinely enabled before clicking. Cypress
-        // retries this chain for defaultCommandTimeout, riding out the brief
-        // 400 -> disabled flicker. No {force:true}: forcing the click would send
-        // a no-op the React disabled handler ignores and reproduce build #46.
+        // Assert genuinely enabled before clicking, riding out the brief
+        // disabled flicker. No {force:true} so a disabled state fails fast.
         cy.get('[data-testid=policy-mapping-deploy-button]')
             .should('not.have.class', 'Mui-disabled')
             .should('be.enabled')

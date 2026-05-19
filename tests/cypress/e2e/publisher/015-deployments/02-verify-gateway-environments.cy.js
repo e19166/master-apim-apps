@@ -38,9 +38,7 @@ describe("publisher-015-02 : Verify Gateway Environments", () => {
             cy.wait(5000);
             // Wait for the revisions call to finish
             cy.get('#undeploy-btn').should('not.have.class', 'Mui-disabled').should('exist');
-            // Verify environments — derive host from baseUrl so the test
-            // works whether the server is bound to localhost or a LAN IP
-            // (Jenkins rewrites localhost -> $PRIVATE_IP in deployment.toml).
+            // Derive host from baseUrl: the server may be bound to localhost or a LAN IP.
             const gatewayHost = new URL(Cypress.config('baseUrl')).hostname;
             cy.contains(`http://${gatewayHost}:8280`).should('exist');
             cy.contains(`https://${gatewayHost}:8243`).should('exist');

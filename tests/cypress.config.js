@@ -31,11 +31,8 @@ module.exports = defineConfig({
   e2e: {
     setupNodeEvents(on, config) {
       require('cypress-mochawesome-reporter/plugin')(on)
-      // Capture which specs failed in this run, before the mochawesome plugin's
-      // own after:run hook deletes cypress/reports/html/.jsons/. tests/test.sh
-      // reads this file to decide whether to fire a rerun pass on failed specs.
-      // Cypress supports multiple after:run handlers; this one runs alongside
-      // the mochawesome plugin's HTML generator without interfering.
+      // Record failed specs for test.sh's rerun pass. Reads results in-memory
+      // because the mochawesome plugin's after:run deletes the .jsons dir.
       on('after:run', (results) => {
         if (!results || !Array.isArray(results.runs)) return;
         const failed = results.runs
@@ -45,15 +42,12 @@ module.exports = defineConfig({
         try {
           fs.writeFileSync('cypress/failed-specs.txt', failed.join(','));
         } catch (e) {
-          // Non-fatal: extract-failed-specs.js treats a missing file as
-          // "no failures" and skips the rerun pass.
+          // Non-fatal: a missing file is treated as "no failures".
           console.error('Failed to write cypress/failed-specs.txt:', e.message);
         }
       });
-      // Print a message to the cypress-run stdout (the Jenkins pipeline
-      // console). cy.log only shows in the Runner UI/screenshots, so a node
-      // task is the only way to surface things like a failing API response
-      // body in the build log.
+      // Surface a message on the cypress-run stdout (Jenkins console);
+      // cy.log only shows in the Runner UI.
       on('task', {
         log(message) {
           console.log(message)

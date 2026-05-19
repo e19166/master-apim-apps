@@ -19,10 +19,8 @@ import Utils from "@support/utils";
 describe("Mock the api response and test it", () => {
     const { publisher, password, } = Utils.getUserInfo();
     const productVersion = '1.0.0';
-    // Per-attempt unique names with stable 'apipstest'/'prodpstest' prefixes
-    // (build #57): a describe-scope const is reused across retries, and the
-    // prefixes let purgePetstoreArtifacts find leftovers regardless of the
-    // random suffix so the read:pets/write:pets scopes are free before import.
+    // Per-attempt unique names with stable apipstest/prodpstest prefixes so
+    // purgePetstoreArtifacts can find leftovers and free the petstore scopes.
     let productName;
     let apiName;
     let testApiID;
@@ -30,8 +28,7 @@ describe("Mock the api response and test it", () => {
         apiName = `apipstest${Utils.generateRandomNumber()}`;
         productName = `prodpstest${Utils.generateRandomNumber()}`;
         cy.loginToPublisher(publisher, password);
-        // Free the petstore scopes tenant-wide before importing. beforeEach
-        // (not before): must re-run on every Cypress retry attempt.
+        // Free the petstore scopes before import; beforeEach so it re-runs per retry.
         Utils.purgePetstoreArtifacts();
     })
 
@@ -49,11 +46,8 @@ describe("Mock the api response and test it", () => {
         cy.wait(3000);
         cy.get('#itest-id-apiversion-input', {timeout: Cypress.env('largeTimeout')});
         cy.document().then((doc) => {
-            // Override the auto-filled API name (`Swagger Petstore - OpenAPI 3.0` from
-            // petstore-v3.json's info.title) with a random one. The original test left
-            // the name as-is, so any cleanup leak from a prior run of this spec would
-            // collide on the next run and disable the Create button (seen in Run_21's
-            // 013/03 failure, which uploads the same fixture).
+            // Override the auto-filled petstore title with a unique name so a
+            // leaked API from a prior run can't collide and disable Create.
             cy.get('#itest-id-apiname-input').clear();
             cy.get('#itest-id-apiname-input').type(apiName);
             cy.get('#itest-id-apicontext-input').clear();

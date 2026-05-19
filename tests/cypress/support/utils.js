@@ -150,13 +150,8 @@ export default class Utils {
     }
 
     static deployRevision(apiId, revisionId) {
-        // Derive the vhost from CYPRESS_BASE_URL so the payload matches the
-        // gateway environment's actual vhost. The Default env's vhost is computed
-        // from `[server] hostname` in deployment.toml — when Jenkins agents bind
-        // to $PRIVATE_IP the vhost becomes the IP, not "localhost", and a literal
-        // "localhost" payload silently fails to bind, leaving endpointURLs empty
-        // (which in turn hides the WSDL widget and #swagger-download-btn on SOAP
-        // API devportal pages).
+        // Derive vhost from baseUrl: a literal "localhost" payload fails to bind
+        // when the Default env's vhost is a LAN IP, leaving endpointURLs empty.
         const vhost = new URL(Cypress.config('baseUrl')).hostname;
         const payload = `[{"name": "Default", "vhost": "${vhost}", "displayOnDevportal": true}]`;
 
@@ -181,11 +176,7 @@ export default class Utils {
 
 
     static deleteAPI(apiId) {
-        // Skip the cleanup if the test never captured an id (attempt 1 of a retry
-        // can leave testApiID undefined). The previous implementation wrapped the
-        // cy chain in a hand-rolled Cypress.Promise and double-settled, which made
-        // Mocha's `done` callback fire twice and surfaced as the 005/02 phantom
-        // `after each` failure observed in Runs 28–32.
+        // Skip if no id was captured (a failed attempt can leave it undefined).
         if (!apiId) return;
         Cypress.on('uncaught:exception', () => false);
         return Utils.getApiToken().then((token) => {
@@ -208,12 +199,9 @@ export default class Utils {
     }
 
     static cleanupProductAndApi(productName, apiName) {
-        // Build #47 root cause fix: a 013-api-product attempt that fails after
-        // creating the API + API Product leaves both behind — afterEach's plain
-        // deleteAPI(testApiID) cannot remove the API (APIM blocks deletion while
-        // a Product references its resources) and testApiID is usually undefined
-        // on the failing attempt anyway. Clean up by NAME, Product first then API,
-        // independent of where the test failed or whether an id was captured.
+        // Clean up by name (Product first, then API) so a failed attempt that
+        // leaked both is removed even without a captured id. APIM blocks API
+        // deletion while a Product references its resources.
         if (!productName && !apiName) return;
         Cypress.on('uncaught:exception', () => false);
         return Utils.getApiToken().then((token) => {
@@ -232,8 +220,7 @@ export default class Utils {
                         .join(' ; ') || 'true';
                     return cy.exec(cmd, { failOnNonZeroExit: false });
                 });
-            // Products must be deleted before the API: APIM refuses to delete an
-            // API whose resources are bound to an API Product.
+            // Products before APIs (APIM blocks the latter while bound).
             return deleteAllMatching(
                 `${base}/api-products?query=${encodeURIComponent(productName || '')}&limit=50`, 'api-products'
             ).then(() => deleteAllMatching(
@@ -243,19 +230,10 @@ export default class Utils {
     }
 
     static purgePetstoreArtifacts() {
-        // Build #57 root cause fix. petstore-v3.json declares OAuth2 scopes
-        // read:pets / write:pets; APIM registers them as LOCAL scopes on the
-        // imported API. A second petstore import while another API still owns
-        // those scopes fails with 400 "Scope already assigned locally by
-        // another API". The scope-holding API survives because its deletion is
-        // blocked while an API Product references its resources (or it's a
-        // 004/07 leftover). Purge ALL petstore artifacts tenant-wide before
-        // each attempt: API Products first (they block API deletion), then the
-        // petstore APIs (which frees read:pets / write:pets). Stable handles
-        // that survive the per-attempt random suffix:
-        //   products -> name starts with 'prodpstest'
-        //   apis     -> name starts with 'apipstest' (013 specs override name)
-        //               or 'SwaggerPetstore' (004/07 keeps the petstore title)
+        // petstore-v3.json's read:pets/write:pets register as local scopes; a
+        // leftover petstore API keeps them reserved and a re-import fails 400
+        // "Scope already assigned locally". Purge tenant-wide by stable name
+        // prefix (products first, then APIs) so the scopes are free before import.
         Cypress.on('uncaught:exception', () => false);
         return Utils.getApiToken().then((token) => {
             const base = `${Cypress.config().baseUrl}/api/am/publisher/v4`;
@@ -277,8 +255,7 @@ export default class Utils {
                             .join(' ; ') || 'true';
                         return cy.exec(cmd, { failOnNonZeroExit: false });
                     });
-            // Products first: APIM refuses to delete an API whose resources are
-            // bound to an API Product.
+            // Products before APIs (APIM blocks the latter while bound).
             return delMatching('api-products', 'prodpstest', ['prodpstest'])
                 .then(() => delMatching('apis', 'name:apipstest', ['apipstest']))
                 .then(() => delMatching('apis', 'name:SwaggerPetstore', ['SwaggerPetstore']));
@@ -286,14 +263,9 @@ export default class Utils {
     }
 
     static purgeGatewayPolicies(nameFilter) {
-        // Build #52 root cause fix: 022-gateway-policies hardcoded the mapping
-        // name and had no teardown, so a failed attempt left "Global policy
-        // mapping 1" deployed to the only gateway ("Default"). Subsequent runs
-        // then saw the deploy dropdown render "No options" (Default already
-        // taken) and timed out. Undeploy from every gateway, then DELETE — by
-        // name when given (afterEach), or ALL mappings when not (suite before(),
-        // to free "Default" even from orphans of older runs/the old hardcoded
-        // name). Independent of where the test failed.
+        // Undeploy from every gateway then delete: by name when given
+        // (afterEach), or all mappings when not, so the "Default" gateway is
+        // freed even from orphans of a previous run.
         Cypress.on('uncaught:exception', () => false);
         return Utils.getApiToken().then((token) => {
             const base = `${Cypress.config().baseUrl}/api/am/publisher/v4`;
@@ -310,9 +282,8 @@ export default class Utils {
                 }
                 const cmds = mappings.flatMap((m) => {
                     const labels = (m.appliedGatewayLabels || ['Default']);
-                    // Undeploy from each gateway first: APIM blocks deleting a
-                    // mapping that is still deployed. gatewayDeployment:false on
-                    // the deploy endpoint is the undeploy operation.
+                    // Undeploy first (gatewayDeployment:false): APIM blocks
+                    // deleting a still-deployed mapping.
                     const undeployBody = JSON.stringify(labels.map((l) => ({ gatewayLabel: l, gatewayDeployment: false })));
                     const undeploy = `curl -k -s -o /dev/null -X POST ${auth} -H "Content-Type: application/json" -d '${undeployBody}' "${base}/gateway-policies/${m.id}/deploy"`;
                     const del = `curl -k -s -o /dev/null -X DELETE ${auth} "${base}/gateway-policies/${m.id}"`;

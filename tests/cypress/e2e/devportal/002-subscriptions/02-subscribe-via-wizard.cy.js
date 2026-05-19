@@ -69,15 +69,8 @@ describe("Anonymous view apis", () => {
 
                 cy.wait('@generateKeys', { timeout: Cypress.env('largeTimeout') });
 
-                // The previous synchronous `if ($body.find(...).length > 0)` check raced against
-                // React's re-render: cy.wait('@generateKeys') resolves the moment the HTTP response
-                // lands, but the SecretValueDialog only mounts after React processes the response
-                // and re-renders. On loopback the render finishes in time; on a LAN-IP transport
-                // the few extra ms of TCP overhead are enough for the find() to fire first, miss
-                // the dialog, skip the close click, and leave the modal open — which prevents the
-                // FE from firing the GET /oauth-keys that the next cy.wait('@oauthKeys') depends on.
-                // Replacing the conditional with a retry-until assertion lets Cypress wait for the
-                // dialog to actually mount before clicking Close.
+                // Retry-until-visible: the dialog mounts a few ms after @generateKeys
+                // resolves, which a one-shot find() can miss on LAN-IP transport.
                 cy.get('[data-testid="secret-value-dialog"]', { timeout: Cypress.env('largeTimeout') })
                     .should('be.visible');
                 cy.get('[data-testid="secret-dialog-close"]', { timeout: Cypress.env('largeTimeout') })

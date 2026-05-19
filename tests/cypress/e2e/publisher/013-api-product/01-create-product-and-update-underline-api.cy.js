@@ -22,10 +22,8 @@ describe("Mock the api response and test it", () => {
     });
     const { publisher, password, } = Utils.getUserInfo();
     const productVersion = '1.0.0';
-    // Per-attempt unique names with stable 'apipstest'/'prodpstest' prefixes
-    // (build #57): a describe-scope const is reused across retries, and the
-    // prefixes let purgePetstoreArtifacts find leftovers regardless of the
-    // random suffix so the read:pets/write:pets scopes are free before import.
+    // Per-attempt unique names with stable apipstest/prodpstest prefixes so
+    // purgePetstoreArtifacts can find leftovers and free the petstore scopes.
     let productName;
     let apiName;
     let testApiID;
@@ -33,8 +31,7 @@ describe("Mock the api response and test it", () => {
         apiName = `apipstest${Utils.generateRandomNumber()}`;
         productName = `prodpstest${Utils.generateRandomNumber()}`;
         cy.loginToPublisher(publisher, password);
-        // Free the petstore scopes tenant-wide before importing. beforeEach
-        // (not before): must re-run on every Cypress retry attempt.
+        // Free the petstore scopes before import; beforeEach so it re-runs per retry.
         Utils.purgePetstoreArtifacts();
     })
 

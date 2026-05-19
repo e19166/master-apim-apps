@@ -27,12 +27,8 @@ import UsersManagementPage from "./pages/carbon/UsersManagementPage";
 import RolesManagementPage from "./pages/carbon/RolesManagementPage";
 import ApisHomePage from "./pages/publisher/ApisHomePage";
 
-// 4.7.0 devportal bundle throws `No partial token found` from a response
-// interceptor under certain login/logout race conditions (Run 30,
-// devportal/000-general/02-logout-from-devportal). It surfaces as an
-// unhandled promise rejection and fails the spec from app code, not test
-// code. Narrow filter — only the exact message — keeps unrelated devportal
-// exceptions visible.
+// The 4.7.0 devportal bundle throws `No partial token found` on a login/logout
+// race. Filter only this exact message so other exceptions stay visible.
 Cypress.on('uncaught:exception', (err) => {
     if (err && err.message && err.message.includes('No partial token found')) {
         return false;
@@ -1159,11 +1155,8 @@ Cypress.Commands.add('updateTenantConfig', (username, password, tenant, config) 
     })
     // Try to improve this
     // Better to modify the API response accordingly instead of mocking the entire API call
-    // Use a host-agnostic glob instead of a hardcoded localhost URL: the React app
-    // issues this GET against CYPRESS_BASE_URL, so when the suite runs against a
-    // LAN IP (e.g. Jenkins agents bind to $PRIVATE_IP) a literal `localhost` match
-    // misses, the stub silently doesn't fire, the editor loads the real config,
-    // and Save then persists that unchanged config — making this command a no-op.
+    // Host-agnostic glob: a hardcoded localhost match misses when the suite
+    // runs against a LAN IP, silently leaving the stub un-fired.
     cy.intercept('GET', '**/api/am/admin/v4/tenant-config', {
         statusCode: 200,
         body: config

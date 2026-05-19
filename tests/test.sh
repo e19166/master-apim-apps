@@ -104,13 +104,8 @@ sudo dpkg --configure -a
 NODE_VERSION=v22.22.0
 wget https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-linux-x64.tar.xz
 tar -xf node-${NODE_VERSION}-linux-x64.tar.xz
-# Symlink Node into both /usr/bin and /usr/local/bin: a stale node may exist in
-# /usr/local/bin (earlier in PATH than /usr/bin) on the Jenkins agent VM, so
-# replacing only /usr/bin/node leaves the wrong binary resolvable. Prepend the
-# tarball's bin dir to PATH and clear bash's command hash so the new node wins
-# regardless of how the agent's PATH is laid out. Without this, npm ci runs
-# under the agent's pre-existing Node 12 / npm 6 and fails to parse the npm 7+
-# lockfile, leaving node_modules uninstalled (seen in Runs 25/26).
+# A stale node in /usr/local/bin sits earlier in PATH than /usr/bin, so symlink
+# both, prepend the tarball bin to PATH, and re-hash so the new node wins.
 sudo rm -f /usr/bin/node /usr/bin/npm /usr/bin/npx
 sudo rm -f /usr/local/bin/node /usr/local/bin/npm /usr/local/bin/npx
 sudo ln -s $HOME/node-${NODE_VERSION}-linux-x64/bin/node /usr/bin/node
@@ -123,8 +118,7 @@ export PATH=$HOME/node-${NODE_VERSION}-linux-x64/bin:$PATH
 hash -r
 node -v
 npm -v
-# Fail fast if the resolved node is not the version we just installed, instead
-# of cascading through five "command not found" errors downstream.
+# Fail fast if the resolved node is not the version we just installed.
 if [ "$(node -v)" != "${NODE_VERSION}" ]; then
     echo "ERROR: node version mismatch — expected ${NODE_VERSION}, got $(node -v)"
     echo "       which node: $(which node)"
@@ -171,8 +165,7 @@ if [ -n "$FAILED_SPECS" ]; then
     MVNSTATE=$MVNSTATE_SECOND
 fi
 
-# Record which specs needed a rerun. post-actions.sh uploads ${OUTPUT_DIR}
-# to S3 and Jenkins's emailext step picks the marker file up for the build email.
+# Record which specs needed a rerun; post-actions.sh ships this to S3/email.
 if [ -n "$FLAKY_SPECS" ]; then
     {
         echo "Flaky specs (failed on first pass, passed on rerun or still failing):"
@@ -183,23 +176,13 @@ if [ -n "$FLAKY_SPECS" ]; then
     echo "===== Flaky-specs marker written to ${OUTPUT_DIR}/flaky-specs.txt ====="
 fi
 
-# cypress-mochawesome-reporter's plugin already generated the merged HTML report
-# in its after:run hook, so npm run report:merge / report:generate are not needed
-# here (and would fail anyway because the plugin removes the .jsons folder when
-# it finishes). The `node ./upload_email` call was removed because the script is
-# not present in the repo and Jenkins's emailext step already sends build emails.
+# The mochawesome plugin already generates the merged HTML report in its
+# after:run hook, so report:merge/report:generate are not needed here.
+# upload_email was dropped: the script is absent and emailext sends the email.
 
-# When the test failed, ask the EC2 to dump its carbon logs to S3 (via the
-# dump-carbon-logs-watcher.service installed by the aws-apim CFN user-data),
-# then download and print the result into this script's stdout — which is the
-# Jenkins pipeline console.
-#
-# We use this S3-roundtrip pattern because:
-#   - The agent has no SSH key for this CFN template's KeyPairName=deployment-prod.
-#   - The Jenkins job reads main.groovy from upstream wso2/testgrid-jenkins-library,
-#     so we can't rely on a post-block fetch in our fork.
-#   - The on-shutdown dump in the same CFN service runs too late — the agent has
-#     already exited test.sh and post-actions.sh has destroyed the stack by then.
+# On failure, trigger the EC2's dump-carbon-logs-watcher.service to push carbon
+# logs to S3, then download and print them here. S3-roundtrip is used because
+# the agent has no SSH key for this stack and can't patch the upstream pipeline.
 fetch_remote_carbon_logs() {
     local s3_out instance_id trigger_path result_path tmpdir
     s3_out=$(get_prop 'S3OutputBucketLocation')
@@ -269,11 +252,8 @@ fetch_remote_carbon_logs() {
     fi
 
     local f
-    # wso2carbon.log: per-keystroke search-box autocomplete in some specs floods
-    # the log with Solr `SyntaxError: Cannot parse '*"<typed-text>*'` exceptions
-    # plus ~100-line stack traces each. On Run 40 those filled the entire
-    # tail-5000 window before reaching the actual 013/022 failure timestamps.
-    # Filter that family out and tail 20000 so the import-openapi error survives.
+    # Filter the Solr autocomplete-syntax-error noise (it can flood the tail
+    # window) and tail 20000 so the real failure survives.
     if [ -e "${tmpdir}/logs/wso2carbon.log" ]; then
         echo ""
         echo "----- wso2carbon.log (Solr-noise filtered, tail 20000) -----"
@@ -306,11 +286,8 @@ if [ "${MVNSTATE}" -ne 0 ]; then
     fetch_remote_carbon_logs || true
 fi
 
-# Ship Cypress diagnostic artifacts (screenshots, mochawesome HTML) to S3 via
-# ${OUTPUT_DIR}. post-actions.sh in testgrid-jenkins-library uploads this dir
-# recursively. Without this, failed runs archive only server-side carbon logs,
-# and the UI-side root cause for failures like the 013-api-product timeouts in
-# build #45 has no visual evidence.
+# Ship Cypress screenshots + mochawesome HTML to S3 via ${OUTPUT_DIR} (uploaded
+# recursively by post-actions.sh) so failed runs have UI-side evidence.
 if [ -n "${OUTPUT_DIR}" ]; then
     if [ -d "${HOME}/cypress/screenshots" ]; then
         cp -r "${HOME}/cypress/screenshots" "${OUTPUT_DIR}/cypress-screenshots" 2>/dev/null || true
