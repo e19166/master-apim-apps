@@ -41,6 +41,32 @@ export default class Utils {
         })
     }
 
+    /**
+     * Poll GET /apis/<id> until it returns 200, after creating an API.
+     *
+     * APIM's POST /apis can respond with the new API's id *before* the API is
+     * self-consistently retrievable in the distributed (DS) topology — its
+     * create spans the DB, the governance registry and indexing. An immediate
+     * follow-up PUT /apis/<id> then fails 500 with "Unable to find the API
+     * with UUID ... in the database" (see DS_Analysis_27.md, RC-1), which
+     * cascades into a rotating tier of flaky spec failures.
+     *
+     * `curl -f` makes a 4xx/5xx a non-zero exit and `--retry-all-errors`
+     * retries those, so this blocks until the API is retrievable (max ~30s).
+     * Best-effort: if it never reaches 200 we log and proceed, so the test
+     * still fails on its own assertion rather than here.
+     */
+    static waitForApiRetrievable(token, apiId) {
+        const curl = `curl -k -s -f --retry 15 --retry-delay 2 --retry-all-errors \
+        -o /dev/null \
+        -H "Authorization: Bearer ${token}" "${Cypress.config().baseUrl}/api/am/publisher/v4/apis/${apiId}"`;
+        return cy.exec(curl, { failOnNonZeroExit: false }).then((result) => {
+            if (result.code !== 0) {
+                cy.log(`waitForApiRetrievable: API ${apiId} not retrievable after readiness poll (curl exit ${result.code}); proceeding`);
+            }
+        });
+    }
+
     static addAPIfromSwagger(data) {
         let { type, name, version, context, payload } = data;
         type = type || 'rest';
@@ -59,7 +85,10 @@ export default class Utils {
                         -H "Authorization: Bearer ${token}"  "${Cypress.config().baseUrl}/api/am/publisher/v4/apis/import-openapi"`;
                         cy.exec(curl).then(result => {
                             const apiId = JSON.parse(result.stdout);
-                            resolve(apiId.id);
+                            // RC-1: block until the new API is retrievable before resolving.
+                            Utils.waitForApiRetrievable(token, apiId.id).then(() => {
+                                resolve(apiId.id);
+                            });
                         })
                     })
             } catch (e) {
@@ -88,7 +117,10 @@ export default class Utils {
                             cy.log(result.stdout);
                             cy.log(result.stderr);
                             const apiId = JSON.parse(result.stdout);
-                            resolve(apiId.id);
+                            // RC-1: block until the new API is retrievable before resolving.
+                            Utils.waitForApiRetrievable(token, apiId.id).then(() => {
+                                resolve(apiId.id);
+                            });
                         })
                     })
             } catch (e) {
