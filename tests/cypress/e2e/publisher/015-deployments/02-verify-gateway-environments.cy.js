@@ -38,10 +38,23 @@ describe("publisher-015-02 : Verify Gateway Environments", () => {
             cy.wait(5000);
             // Wait for the revisions call to finish
             cy.get('#undeploy-btn').should('not.have.class', 'Mui-disabled').should('exist');
-            // Derive host from baseUrl: the server may be bound to localhost or a LAN IP.
-            const gatewayHost = new URL(Cypress.config('baseUrl')).hostname;
-            cy.contains(`http://${gatewayHost}:8280`).should('exist');
-            cy.contains(`https://${gatewayHost}:8243`).should('exist');
+            // Gateway URL form depends on deployment topology:
+            //  - all-in-one: the gateway is co-located with the control plane and
+            //    reached on the NIO ports — http://<host>:8280 / https://<host>:8243.
+            //  - distributed (DS): the gateway is a separate service behind its own
+            //    ingress hostname (injected as Cypress.env('gatewayUrl'), e.g.
+            //    https://gw-mysql.wso2.com) and served on standard ports — no :8280/:8243.
+            const gatewayUrl = Cypress.env('gatewayUrl');
+            if (gatewayUrl) {
+                const gatewayHost = new URL(gatewayUrl).hostname;
+                cy.contains(`http://${gatewayHost}`).should('exist');
+                cy.contains(`https://${gatewayHost}`).should('exist');
+            } else {
+                // Derive host from baseUrl: the server may be bound to localhost or a LAN IP.
+                const gatewayHost = new URL(Cypress.config('baseUrl')).hostname;
+                cy.contains(`http://${gatewayHost}:8280`).should('exist');
+                cy.contains(`https://${gatewayHost}:8243`).should('exist');
+            }
 
             // Delete API
             Utils.deleteAPI(apiId);
