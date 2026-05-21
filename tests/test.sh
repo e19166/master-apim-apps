@@ -137,6 +137,9 @@ npm run delete:reportFolderHTML
 npm run delete:reportFolderJUnit
 npm run delete:reportFolderReport
 npm run pre-test
+# Drop any stale failed-specs list from a prior build on a reused CI agent,
+# so a first pass that crashes before after:run can't rerun old failures.
+rm -f cypress/failed-specs.txt
 nohup Xvfb :99 > /dev/null 2>&1 &
 export DISPLAY=:99
 NO_COLOR=1 npm run test

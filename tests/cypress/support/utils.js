@@ -221,11 +221,13 @@ export default class Utils {
                     return cy.exec(cmd, { failOnNonZeroExit: false });
                 });
             // Products before APIs (APIM blocks the latter while bound).
-            return deleteAllMatching(
-                `${base}/api-products?query=${encodeURIComponent(productName || '')}&limit=50`, 'api-products'
-            ).then(() => deleteAllMatching(
-                `${base}/apis?query=${encodeURIComponent('name:' + (apiName || ''))}&limit=50`, 'apis'
-            ));
+            // Guard each deletion: an empty query returns the whole tenant.
+            const deleteProducts = productName
+                ? deleteAllMatching(`${base}/api-products?query=${encodeURIComponent(productName)}&limit=50`, 'api-products')
+                : cy.wrap(null);
+            return deleteProducts.then(() => (apiName
+                ? deleteAllMatching(`${base}/apis?query=${encodeURIComponent('name:' + apiName)}&limit=50`, 'apis')
+                : cy.wrap(null)));
         });
     }
 
