@@ -72,7 +72,10 @@ Cypress.Commands.add('portalLogin', (username, password, portal, tenant = 'carbo
           .wait(3000)
           .click({ force: true });
     }
-    cy.url().should('contains', `/authenticationendpoint/login.do`);
+    // Gate on the login form, not cy.url() — mid-redirect it can yield an
+    // undefined subject and throw a non-retryable chai error in before-all hooks.
+    cy.get('[data-testid=login-page-username-input]', { timeout: Cypress.env('largeTimeout') })
+        .should('be.visible');
     const rawFallbacks = [
         { username, password },
         {
