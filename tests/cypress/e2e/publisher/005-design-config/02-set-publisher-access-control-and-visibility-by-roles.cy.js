@@ -84,9 +84,7 @@ describe("Set publisher access control and visibility by roles", () => {
             }
         });
 
-        // beforeEach (not before): a login flake here is then retryable —
-        // Cypress does not retry `before all` hook failures.
-        beforeEach(function () {
+        before(function () {
             cy.clearCookies();
             cy.clearLocalStorage();
             // Login as admin user who has apim:admin permission
@@ -144,9 +142,7 @@ describe("Set publisher access control and visibility by roles", () => {
             }
         });
 
-        // beforeEach (not before): a login flake here is then retryable —
-        // Cypress does not retry `before all` hook failures.
-        beforeEach(function () {
+        before(function () {
             cy.clearCookies();
             cy.clearLocalStorage();
             // Login as non-admin user (regular publisher)
