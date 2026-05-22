@@ -122,12 +122,14 @@ Cypress.Commands.add('portalLogin', (username, password, portal, tenant = 'carbo
 
         const waitForAuthOutcome = (remainingPolls = 15) => {
             cy.location('href', { timeout: Cypress.env('largeTimeout') }).then((href) => {
-                if (href.includes(`/${portal}`)) {
+                // href can be momentarily undefined mid-redirect; treat that as
+                // "not settled" and keep polling rather than throwing a TypeError.
+                if (href && href.includes(`/${portal}`)) {
                     cy.url({ timeout: Cypress.env('largeTimeout') }).should('contains', `/${portal}`);
                     return;
                 }
 
-                if (href.includes('authFailure=true')) {
+                if (href && href.includes('authFailure=true')) {
                     if (attemptIndex >= credentialsToTry.length - 1) {
                         throw new Error(`portalLogin failed for ${portal}. Last URL: ${href}`);
                     }
