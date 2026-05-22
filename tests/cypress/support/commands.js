@@ -72,7 +72,17 @@ Cypress.Commands.add('portalLogin', (username, password, portal, tenant = 'carbo
           .wait(3000)
           .click({ force: true });
     }
-    cy.url().should('contains', `/authenticationendpoint/login.do`);
+    // Callback form with a null-safe subject. While the OAuth redirect from
+    // /${portal} to the authentication endpoint is in flight, cy.url() can
+    // momentarily yield an undefined/empty subject; `.should('contains', …)`
+    // on undefined throws a hard Chai error ("object tested must be an array,
+    // a map, an object, a set, a string, or a weakset, but undefined given")
+    // that aborts the before-all hook instead of retrying (see
+    // DS_Analysis_28.md, Group H). Coercing to a string keeps the assertion
+    // retryable until the URL settles.
+    cy.url({ timeout: Cypress.env('largeTimeout') }).should((url) => {
+        expect(url || '').to.include('/authenticationendpoint/login.do');
+    });
     const rawFallbacks = [
         { username, password },
         {
@@ -120,7 +130,10 @@ Cypress.Commands.add('portalLogin', (username, password, portal, tenant = 'carbo
         const waitForAuthOutcome = (remainingPolls = 15) => {
             cy.location('href', { timeout: Cypress.env('largeTimeout') }).then((href) => {
                 if (href.includes(`/${portal}`)) {
-                    cy.url({ timeout: Cypress.env('largeTimeout') }).should('contains', `/${portal}`);
+                    // Null-safe subject — see the cy.url() note above.
+                    cy.url({ timeout: Cypress.env('largeTimeout') }).should((url) => {
+                        expect(url || '').to.include(`/${portal}`);
+                    });
                     return;
                 }
 
