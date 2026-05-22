@@ -52,12 +52,18 @@ export default class Utils {
      * cascades into a rotating tier of flaky spec failures.
      *
      * `curl -f` makes a 4xx/5xx a non-zero exit and `--retry-all-errors`
-     * retries those, so this blocks until the API is retrievable (max ~30s).
+     * retries those, so this blocks until the API is retrievable (max ~60s).
      * Best-effort: if it never reaches 200 we log and proceed, so the test
      * still fails on its own assertion rather than here.
      */
     static waitForApiRetrievable(token, apiId) {
-        const curl = `curl -k -s -f --retry 15 --retry-delay 2 --retry-all-errors \
+        if (!apiId) {
+            // Nothing to poll — a failed create resolved without an id.
+            // Skip rather than hammer GET /apis/undefined for the full ceiling.
+            cy.log('waitForApiRetrievable: no apiId given; skipping readiness poll');
+            return cy.wrap(null);
+        }
+        const curl = `curl -k -s -f --retry 30 --retry-delay 2 --retry-all-errors \
         -o /dev/null \
         -H "Authorization: Bearer ${token}" "${Cypress.config().baseUrl}/api/am/publisher/v4/apis/${apiId}"`;
         return cy.exec(curl, { failOnNonZeroExit: false }).then((result) => {
