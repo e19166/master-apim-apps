@@ -6,6 +6,7 @@ set -o xtrace
 HOME=`pwd`
 TEST_SCRIPT=test.sh
 MVNSTATE=1
+TEST_SPECS=""
 
 function usage()
 {
@@ -33,6 +34,10 @@ while getopts "$optspec" optchar; do
                 mvn-opts)
                     val="${!OPTIND}"; OPTIND=$(( $OPTIND + 1 ))
                     MAVEN_OPTS=$val
+                    ;;
+                test-specs)
+                    val="${!OPTIND}"; OPTIND=$(( $OPTIND + 1 ))
+                    TEST_SPECS=$val
                     ;;
                 *)
                     usage
@@ -142,7 +147,13 @@ npm run pre-test
 rm -f cypress/failed-specs.txt
 nohup Xvfb :99 > /dev/null 2>&1 &
 export DISPLAY=:99
-NO_COLOR=1 npm run test
+if [ -n "$TEST_SPECS" ]; then
+    echo "===== test_specs set — running user-selected specs only ====="
+    echo "$TEST_SPECS" | tr ',' '\n'
+    NO_COLOR=1 npx cypress run --e2e --spec "$TEST_SPECS"
+else
+    NO_COLOR=1 npm run test
+fi
 MVNSTATE_FIRST=$?
 pkill Xvfb || true
 
