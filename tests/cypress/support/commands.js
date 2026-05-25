@@ -122,16 +122,11 @@ Cypress.Commands.add('portalLogin', (username, password, portal, tenant = 'carbo
 
         const waitForAuthOutcome = (remainingPolls = 15) => {
             cy.location('href', { timeout: Cypress.env('largeTimeout') }).then((rawHref) => {
-                // cy.location('href') can transiently yield undefined while the
-                // post-submit OAuth redirect chain is in flight. This .then()
-                // callback does not retry (unlike .should()), so a single
-                // undefined would crash with "Cannot read properties of
-                // undefined (reading 'includes')" and abort the before-all hook
-                // (see DS_Analysis_28.md, Group H). Coerce to '' and let the
-                // waitForAuthOutcome poll loop below try again.
+                // cy.location('href') can be undefined mid-redirect; .then() doesn't retry,
+                // so coerce to '' and let the poll loop try again (DS_Analysis_28, Group H).
                 const href = rawHref || '';
                 if (href.includes(`/${portal}`)) {
-                    // Null-safe subject — see the cy.url() note above.
+                    // Null-safe subject — url() can be undefined during the OAuth redirect.
                     cy.url({ timeout: Cypress.env('largeTimeout') }).should((url) => {
                         expect(url || '').to.include(`/${portal}`);
                     });
@@ -271,16 +266,8 @@ Cypress.Commands.add('deleteAllApis', () => {
     })
 });
 
-/**
- * Block until a freshly-created API is retrievable from the publisher REST API.
- *
- * RC-1 (see DS_Analysis_27/28): APIM's distributed topology can return a
- * create response before the API is self-consistently retrievable, so an
- * immediate follow-up operation 500s with "Unable to find the API with UUID".
- * Utils.addAPI already polls for its own helper-created APIs; this command is
- * the equivalent for UI-created APIs, where the id is read from the
- * /publisher/apis/<id>/overview URL after the create wizard finishes.
- */
+// Cypress-command wrapper around Utils.waitForApiRetrievable — for UI-created
+// APIs whose id is read from /publisher/apis/<id>/overview (RC-1).
 Cypress.Commands.add('waitForApiRetrievable', (apiId) => {
     Utils.getApiToken().then((token) => {
         Utils.waitForApiRetrievable(token, apiId);

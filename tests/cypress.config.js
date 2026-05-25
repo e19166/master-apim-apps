@@ -3,14 +3,8 @@ const fs = require('fs')
 
 module.exports = defineConfig({
   chromeWebSecurity: false,
-  // Timeouts dropped from 100000 to 30000 for the DS pipeline. A healthy
-  // /publisher → /authenticationendpoint/login.do redirect resolves in <1s;
-  // 30s leaves 30x slack. Builds 22/24 burned ~3.5h waiting 100s × N times on
-  // a slow auth path — exceeding the pipeline's 4h ceiling and starving the
-  // in-pod S3 uploader. Lower ceilings cap waste at ~62 min worst-case so
-  // runs finish, screenshots upload, and the slowness is still visible as
-  // failed specs. Stay on 100s elsewhere (e.g. support-9.3.194.x-full for
-  // the all-in-one pipeline) until that environment is independently tuned.
+  // 30s (not 100s) keeps DS pipeline under its 4h ceiling so screenshots
+  // still upload; raise back to 100s for non-DS environments if needed.
   pageLoadTimeout: 30000,
   defaultCommandTimeout: 30000,
   screenshotsFolder: 'cypress/screenshots',

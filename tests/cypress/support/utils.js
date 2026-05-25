@@ -41,21 +41,8 @@ export default class Utils {
         })
     }
 
-    /**
-     * Poll GET /apis/<id> until it returns 200, after creating an API.
-     *
-     * APIM's POST /apis can respond with the new API's id *before* the API is
-     * self-consistently retrievable in the distributed (DS) topology — its
-     * create spans the DB, the governance registry and indexing. An immediate
-     * follow-up PUT /apis/<id> then fails 500 with "Unable to find the API
-     * with UUID ... in the database" (see DS_Analysis_27.md, RC-1), which
-     * cascades into a rotating tier of flaky spec failures.
-     *
-     * `curl -f` makes a 4xx/5xx a non-zero exit and `--retry-all-errors`
-     * retries those, so this blocks until the API is retrievable (max ~60s).
-     * Best-effort: if it never reaches 200 we log and proceed, so the test
-     * still fails on its own assertion rather than here.
-     */
+    // Poll GET /apis/<id> until 200 — DS topology can return a create id before
+    // the API is retrievable, causing 500s on follow-ups (DS_Analysis_27, RC-1).
     static waitForApiRetrievable(token, apiId) {
         if (!apiId) {
             // Nothing to poll — a failed create resolved without an id.
