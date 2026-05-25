@@ -121,11 +121,20 @@ Cypress.Commands.add('portalLogin', (username, password, portal, tenant = 'carbo
         cy.get('#loginForm').submit();
 
         const waitForAuthOutcome = (remainingPolls = 15) => {
-            cy.location('href', { timeout: Cypress.env('largeTimeout') }).then((href) => {
-                // href can be momentarily undefined mid-redirect; treat that as
-                // "not settled" and keep polling rather than throwing a TypeError.
-                if (href && href.includes(`/${portal}`)) {
-                    cy.url({ timeout: Cypress.env('largeTimeout') }).should('contains', `/${portal}`);
+            cy.location('href', { timeout: Cypress.env('largeTimeout') }).then((rawHref) => {
+                // cy.location('href') can transiently yield undefined while the
+                // post-submit OAuth redirect chain is in flight. This .then()
+                // callback does not retry (unlike .should()), so a single
+                // undefined would crash with "Cannot read properties of
+                // undefined (reading 'includes')" and abort the before-all hook
+                // (see DS_Analysis_28.md, Group H). Coerce to '' and let the
+                // waitForAuthOutcome poll loop below try again.
+                const href = rawHref || '';
+                if (href.includes(`/${portal}`)) {
+                    // Null-safe subject — see the cy.url() note above.
+                    cy.url({ timeout: Cypress.env('largeTimeout') }).should((url) => {
+                        expect(url || '').to.include(`/${portal}`);
+                    });
                     return;
                 }
 
@@ -262,6 +271,35 @@ Cypress.Commands.add('deleteAllApis', () => {
     })
 });
 
+/**
+ * Block until a freshly-created API is retrievable from the publisher REST API.
+ *
+ * RC-1 (see DS_Analysis_27/28): APIM's distributed topology can return a
+ * create response before the API is self-consistently retrievable, so an
+ * immediate follow-up operation 500s with "Unable to find the API with UUID".
+ * Utils.addAPI already polls for its own helper-created APIs; this command is
+ * the equivalent for UI-created APIs, where the id is read from the
+ * /publisher/apis/<id>/overview URL after the create wizard finishes.
+ */
+Cypress.Commands.add('waitForApiRetrievable', (apiId) => {
+    Utils.getApiToken().then((token) => {
+        Utils.waitForApiRetrievable(token, apiId);
+    });
+});
+
+/** Extract the API id from the current /publisher/apis/<id>/overview URL and
+ *  wait for it to be retrievable. No-op if the URL isn't an overview page. */
+Cypress.Commands.add('waitForCurrentApiRetrievable', () => {
+    cy.url().then((u) => {
+        const m = /\/apis\/([^/?#]+)\/overview/.exec(u || '');
+        if (m) {
+            cy.waitForApiRetrievable(m[1]);
+        } else {
+            cy.log(`waitForCurrentApiRetrievable: no /apis/<id>/overview id in URL (${u}); skipping`);
+        }
+    });
+});
+
 Cypress.Commands.add('createAnAPI', (name, type = 'REST') => {
     const random_number = Math.floor(Date.now() / 1000);
     const randomName = `0sample_api_${random_number}`;
@@ -308,6 +346,9 @@ Cypress.Commands.add('createAPIByRestAPIDesign', (name = null, version = null, c
         return false
     });
     cy.wait(5000);
+    // RC-1: the create wizard has navigated to /apis/<id>/overview — block
+    // until that API is retrievable before navigating on.
+    cy.waitForCurrentApiRetrievable();
     cy.visit(`/publisher/apis/`).wait(5000)
     cy.get(`#${apiName}`, { timeout: Cypress.env('largeTimeout') }).click();
 
@@ -347,6 +388,10 @@ Cypress.Commands.add('createAndPublishAPIByRestAPIDesign', (name = null, version
 
     // Wait for the api to be created
     cy.url({ timeout: Cypress.env('largeTimeout') }).should('contain', '/overview');
+
+    // RC-1: block until the new API is retrievable before deploy/publish, so
+    // the follow-up operations don't 500 with "Unable to find the API".
+    cy.waitForCurrentApiRetrievable();
 
     // Deploy the API
     cy.get('#left-menu-itemdeployments', { timeout: Cypress.env('largeTimeout') }).click();
