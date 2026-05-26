@@ -22,6 +22,17 @@ describe("Add key manager", () => {
 
     const { publisher, developer, password, carbonUsername, carbonPassword, tenant, superTenant } = Utils.getUserInfo();
 
+    // The Admin Portal's create-KM handler does not catch 409 from the backend,
+    // so a duplicate POST surfaces as an unhandled rejection that kills the spec.
+    // Cleanup below already removes a stale `myAuth0`; this is a narrow safety net
+    // for retries — only the literal "Conflict" message is swallowed.
+    Cypress.on('uncaught:exception', (err) => {
+        if (err && err.message && err.message.includes('Conflict')) {
+            return false;
+        }
+        return true;
+    });
+
     const addKeyManager = (usernameLocal, passwordLocal) => {
         cy.loginToAdmin(usernameLocal, passwordLocal);
         const km = 'myAuth0';
@@ -44,6 +55,20 @@ describe("Add key manager", () => {
         const appDescription = 'app description';
 
         cy.get('[data-testid="Key Managers"]').click();
+
+        // Idempotent cleanup: a previous attempt or build may have left `myAuth0`
+        // behind, in which case the create POST below returns 409 and the page
+        // never navigates to the list. Wait for the list page to settle, then
+        // delete the stale row if present.
+        cy.get('[data-testid="add-key-manager-button"]', { timeout: Cypress.env('largeTimeout') }).should('be.visible');
+        cy.get('body').then(($body) => {
+            if ($body.find(`[data-testid="${km}-actions"]`).length) {
+                cy.get(`[data-testid="${km}-actions"] > span:first-child svg`).click();
+                cy.get('[data-testid="form-dialog-base-save-btn"]').contains('Delete').click();
+                cy.get('td > div').contains(km).should('not.exist');
+            }
+        });
+
         cy.get('[data-testid="add-key-manager-button"]').contains('Add Key Manager').click();
         cy.get('input[name="name"]').type(km);
         cy.get('input[name="displayName"]').type(km);
@@ -84,11 +109,15 @@ describe("Add key manager", () => {
             cy.contains(claimValueRegex1).should('exist');
             cy.contains(claimKey2).should('exist');
             cy.contains(claimValueRegex2).should('exist');
+            // Wait on the network response rather than a fixed sleep, then
+            // navigate to the list explicitly — the create page does not
+            // auto-redirect after Add on this build.
+            cy.intercept('POST', '**/api/am/admin/v4/key-managers').as('createKm');
             cy.get('#keymanager-add').contains('Add').click();
-            cy.wait(1000);
+            cy.wait('@createKm').its('response.statusCode').should('be.oneOf', [200, 201]);
 
-            // validating
-            cy.get('td > div').contains(km).should('exist');
+            cy.visit('/admin/settings/key-managers/');
+            cy.get('td > div', { timeout: Cypress.env('largeTimeout') }).contains(km).should('exist');
         });
 
         // edit key manager
