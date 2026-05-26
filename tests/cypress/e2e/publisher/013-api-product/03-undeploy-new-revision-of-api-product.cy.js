@@ -61,9 +61,8 @@ describe("Mock the api response and test it", () => {
             cy.get('#itest-id-apicontext-input').type(apiName);
             cy.get('#itest-id-apiversion-input').click();
             const version = doc.querySelector('#itest-id-apiversion-input').value;
-            // Assert on the import-openapi response, not just the URL: a server
-            // 400 used to surface as a misleading 100s URL-poll timeout. No
-            // {force:true} so a genuinely disabled button fails fast.
+            // Assert on the network response so a server error fails fast
+            // instead of timing out on URL polling.
             cy.intercept('POST', '**/apis/import-openapi').as('importOpenApi');
             cy.get('#open-api-create-btn').should('not.have.class', 'Mui-disabled').should('be.enabled').click();
             cy.wait('@importOpenApi', { timeout: Cypress.env('largeTimeout') }).then((interception) => {

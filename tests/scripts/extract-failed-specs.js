@@ -1,9 +1,6 @@
 #!/usr/bin/env node
-/*
- * Prints the comma-separated specs that failed last cypress run, read from
- * cypress/failed-specs.txt (written by the after:run callback in
- * cypress.config.js). Empty stdout => no rerun needed. Used by tests/test.sh.
- */
+// Prints the comma-separated list of specs that failed the last run.
+// Empty output means no rerun is needed.
 
 const fs = require('fs');
 

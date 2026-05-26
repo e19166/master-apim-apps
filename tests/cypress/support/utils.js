@@ -224,9 +224,8 @@ export default class Utils {
     }
 
     static cleanupProductAndApi(productName, apiName) {
-        // Clean up by name (Product first, then API) so a failed attempt that
-        // leaked both is removed even without a captured id. APIM blocks API
-        // deletion while a Product references its resources.
+        // Delete dependents before owners so orphans from a failed attempt
+        // are removed even without captured ids.
         if (!productName && !apiName) return;
         Cypress.on('uncaught:exception', () => false);
         return Utils.getApiToken().then((token) => {
@@ -257,10 +256,8 @@ export default class Utils {
     }
 
     static purgePetstoreArtifacts() {
-        // petstore-v3.json's read:pets/write:pets register as local scopes; a
-        // leftover petstore API keeps them reserved and a re-import fails 400
-        // "Scope already assigned locally". Purge tenant-wide by stable name
-        // prefix (products first, then APIs) so the scopes are free before import.
+        // Purge stale resources by name prefix so reserved scopes are
+        // released before re-import.
         Cypress.on('uncaught:exception', () => false);
         return Utils.getApiToken().then((token) => {
             const base = `${Cypress.config().baseUrl}/api/am/publisher/v4`;
@@ -290,9 +287,8 @@ export default class Utils {
     }
 
     static purgeGatewayPolicies(nameFilter) {
-        // Undeploy from every gateway then delete: by name when given
-        // (afterEach), or all mappings when not, so the "Default" gateway is
-        // freed even from orphans of a previous run.
+        // Undeploy from every gateway before delete so gateway mappings
+        // are freed even for orphaned resources.
         Cypress.on('uncaught:exception', () => false);
         return Utils.getApiToken().then((token) => {
             const base = `${Cypress.config().baseUrl}/api/am/publisher/v4`;

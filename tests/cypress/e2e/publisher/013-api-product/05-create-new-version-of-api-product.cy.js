@@ -60,9 +60,8 @@ describe("Create new API product version", () => {
             cy.get('#itest-id-apicontext-input').type(apiName);
             cy.get('#itest-id-apiversion-input').click();
             const version = doc.querySelector('#itest-id-apiversion-input').value;
-            // Assert on the import-openapi response, not just the URL: a server
-            // 400 used to surface as a misleading 100s URL-poll timeout. No
-            // {force:true} so a genuinely disabled button fails fast.
+            // Assert on the network response so a server error fails fast
+            // instead of timing out on URL polling.
             cy.get('#itest-id-apiname-input').should('have.value', apiName);
             cy.get('#itest-id-apicontext-input').should('have.value', apiName);
             cy.intercept('POST', '**/apis/import-openapi').as('importOpenApi');

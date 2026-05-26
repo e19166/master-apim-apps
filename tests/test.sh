@@ -190,13 +190,11 @@ if [ -n "$FLAKY_SPECS" ]; then
     echo "===== Flaky-specs marker written to ${OUTPUT_DIR}/flaky-specs.txt ====="
 fi
 
-# The mochawesome plugin already generates the merged HTML report in its
-# after:run hook, so report:merge/report:generate are not needed here.
-# upload_email was dropped: the script is absent and emailext sends the email.
+# Report merge and email upload happen elsewhere; no extra step
+# is needed here.
 
-# On failure, trigger the EC2's dump-carbon-logs-watcher.service to push carbon
-# logs to S3, then download and print them here. S3-roundtrip is used because
-# the agent has no SSH key for this stack and can't patch the upstream pipeline.
+# On failure, fetch remote server logs via S3 since the agent has
+# no direct SSH access to the target host.
 fetch_remote_carbon_logs() {
     local s3_out instance_id trigger_path result_path tmpdir
     s3_out=$(get_prop 'S3OutputBucketLocation')
