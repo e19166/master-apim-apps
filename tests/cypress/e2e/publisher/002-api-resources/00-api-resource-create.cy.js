@@ -118,7 +118,12 @@ describe("Resource add edit operations", () => {
         });
     });
 
-    it.only("Add advance throttling policies per resource", () => {
+    // Retries cover eventhub TierAddedEvent propagation lag — DS_Analysis_37
+    // showed this sub-test fails under full-suite cluster load but passes
+    // standalone in #39 (Group RC-1 echo).
+    it.only("Add advance throttling policies per resource", {
+        retries: { runMode: 3, openMode: 0 },
+    }, () => {
         const verb = 'get';
         const rateLimitName = '50KPerMin';
         const apiName = Utils.generateName();
@@ -134,6 +139,11 @@ describe("Resource add edit operations", () => {
             cy.get(`#${verb}\\${target}`).click();
 
             cy.get(`#${verb}\\${target}-operation_throttling_policy`).click();
+            // Guard the throttling-tier dropdown: under load the tier list
+            // can be empty when first rendered, then the click for the named
+            // tier silently no-ops and the assertion below times out.
+            cy.get(`#${verb}\\${target}-operation_throttling_policy [role="option"]`, { timeout: 30000 })
+                .should('have.length.greaterThan', 0);
             cy.get(`#${verb}\\${target}-operation_throttling_policy-${rateLimitName}`).click();
 
             // Save the resources
