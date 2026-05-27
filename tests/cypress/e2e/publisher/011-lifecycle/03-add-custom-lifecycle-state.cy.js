@@ -17,27 +17,24 @@
  */
 
 import Utils from "@support/utils";
-import tenantConfigJson from "../../../fixtures/api_artifacts/tenant-conf.json";
 import lifecycleConfigJson from "../../../fixtures/api_artifacts/lifecycle.json";
 
 describe("Adding a custom lifecyce state", () => {
 const adminUsername = 'admin';
 const adminPassword = 'admin';
 const superTenant = 'carbon.super';
-const defaultTenantConfig = JSON.parse(JSON.stringify(tenantConfigJson));
 const lifecycleConfig = JSON.parse(JSON.stringify(lifecycleConfigJson));
 const apiName = Utils.generateName();
 const apiVersion = '1.0.0';
 
-// Captured at suite start so the after() hook can restore the live tenant
-// config rather than leaving the fixture-derived one in place. Fixture is
-// missing sections from the real default → contaminates every spec that
-// runs after this one. See DS_Analysis_37 Group J for the proof.
+// Captured live tenant-config — used both to PATCH only the LifeCycle field
+// for the test and to restore the original in after(). The shipped
+// tenant-conf.json fixture only carries 11 of 30+ sections; PUT-ing it
+// strips the rest and breaks the DS Publisher's API-overview rendering
+// (DS_Analysis_37 — Failure 3, 011-lifecycle/03 test 2).
 let capturedTenantConfig = null;
 
     before(function () {
-        defaultTenantConfig['LifeCycle'] = lifecycleConfig;
-
         cy.intercept('GET', '**/api/am/admin/v4/tenant-config', (req) => {
             req.continue((res) => {
                 if (!capturedTenantConfig && res.body && typeof res.body === 'object') {
@@ -53,8 +50,6 @@ let capturedTenantConfig = null;
     })
 
     after(function () {
-        // Restore the live tenant config snapshot so downstream specs (019,
-        // 020-prototyped, etc.) don't run on a fixture-pruned tenant.
         if (capturedTenantConfig) {
             cy.updateTenantConfig(adminUsername, adminPassword, superTenant, capturedTenantConfig);
         } else {
@@ -69,7 +64,13 @@ let capturedTenantConfig = null;
             }
         });
 
-        cy.updateTenantConfig(adminUsername, adminPassword, superTenant, defaultTenantConfig);
+        // PATCH only the LifeCycle field of the captured live tenant-config —
+        // don't replace the whole document with the sparse fixture.
+        expect(capturedTenantConfig, 'tenant-config must be captured in before hook').to.exist;
+        const tenantConfigForTest = JSON.parse(JSON.stringify(capturedTenantConfig));
+        tenantConfigForTest['LifeCycle'] = lifecycleConfig;
+
+        cy.updateTenantConfig(adminUsername, adminPassword, superTenant, tenantConfigForTest);
     });
 
     it.only("Create and publish API and Check newly added State", () => {
