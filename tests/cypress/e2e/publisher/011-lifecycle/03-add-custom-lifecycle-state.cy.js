@@ -50,11 +50,16 @@ let capturedTenantConfig = null;
     })
 
     after(function () {
-        if (capturedTenantConfig) {
-            cy.updateTenantConfig(adminUsername, adminPassword, superTenant, capturedTenantConfig);
-        } else {
+        if (!capturedTenantConfig) {
             cy.log('tenant-config capture missing; skipping restore (suite may have failed in before hook)');
+            return;
         }
+        // Clear cookies before re-login: test 2 left a cached publisher session
+        // that redirects /admin past the login form, breaking portalLogin's
+        // visibility gate (DS_Analysis_37 #44 after-hook regression).
+        cy.clearCookies();
+        cy.clearLocalStorage();
+        cy.updateTenantConfig(adminUsername, adminPassword, superTenant, capturedTenantConfig);
     })
 
     it.only("Updating the Advanced configurations with the New Custom LifeCycle States", () => {
