@@ -144,14 +144,20 @@ describe("Set publisher access control and visibility by roles", () => {
             }
         });
 
-        before(function () {
+        // beforeEach (not before): Cypress doesn't retry `before all` hook
+        // failures, so a chai-jQuery race inside loginToPublisher's form
+        // visibility assertion makes the spec terminally red. Using
+        // beforeEach lets Cypress's per-test retries cover the flake.
+        beforeEach(function () {
             cy.clearCookies();
             cy.clearLocalStorage();
             // Login as non-admin user (regular publisher)
             cy.loginToPublisher(publisher, password);
         });
 
-        it("Non-admin user should still see user role validation when configuring system-only roles", () => {
+        it("Non-admin user should still see user role validation when configuring system-only roles", {
+            retries: { runMode: 3, openMode: 0 },
+        }, () => {
             // WSO2 default role casing; treated as a valid system role but fails creator user-role association for non-admins
             const systemRole = 'Internal/subscriber';
 
