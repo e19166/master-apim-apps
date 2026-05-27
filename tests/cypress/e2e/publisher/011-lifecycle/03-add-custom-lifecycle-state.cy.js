@@ -29,8 +29,37 @@ const lifecycleConfig = JSON.parse(JSON.stringify(lifecycleConfigJson));
 const apiName = Utils.generateName();
 const apiVersion = '1.0.0';
 
+// Captured at suite start so the after() hook can restore the live tenant
+// config rather than leaving the fixture-derived one in place. Fixture is
+// missing sections from the real default → contaminates every spec that
+// runs after this one. See DS_Analysis_37 Group J for the proof.
+let capturedTenantConfig = null;
+
     before(function () {
         defaultTenantConfig['LifeCycle'] = lifecycleConfig;
+
+        cy.intercept('GET', '**/api/am/admin/v4/tenant-config', (req) => {
+            req.continue((res) => {
+                if (!capturedTenantConfig && res.body && typeof res.body === 'object') {
+                    capturedTenantConfig = JSON.parse(JSON.stringify(res.body));
+                }
+            });
+        });
+
+        cy.loginToAdmin(adminUsername, adminPassword);
+        cy.get('[data-testid="Advanced-child-link"]').click();
+        cy.wait(3000);
+        cy.logoutFromAdminPortal();
+    })
+
+    after(function () {
+        // Restore the live tenant config snapshot so downstream specs (019,
+        // 020-prototyped, etc.) don't run on a fixture-pruned tenant.
+        if (capturedTenantConfig) {
+            cy.updateTenantConfig(adminUsername, adminPassword, superTenant, capturedTenantConfig);
+        } else {
+            cy.log('tenant-config capture missing; skipping restore (suite may have failed in before hook)');
+        }
     })
 
     it.only("Updating the Advanced configurations with the New Custom LifeCycle States", () => {
