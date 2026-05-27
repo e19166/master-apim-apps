@@ -37,11 +37,14 @@ module.exports = defineConfig({
       // Record failed specs for test.sh's rerun pass. Reads results in-memory
       // because the mochawesome plugin's after:run deletes the .jsons dir.
       on('after:run', (results) => {
-        if (!results || !Array.isArray(results.runs)) return;
-        const failed = results.runs
-          .filter((r) => r && r.stats && r.stats.failures > 0)
-          .map((r) => r.spec && (r.spec.relative || r.spec.name))
-          .filter(Boolean);
+        // Always overwrite (even with an empty value) so a stale list from a
+        // prior run can't drive the rerun pass when results are missing.
+        const failed = (results && Array.isArray(results.runs))
+          ? results.runs
+              .filter((r) => r && r.stats && r.stats.failures > 0)
+              .map((r) => r.spec && (r.spec.relative || r.spec.name))
+              .filter(Boolean)
+          : [];
         try {
           fs.writeFileSync('cypress/failed-specs.txt', failed.join(','));
         } catch (e) {
