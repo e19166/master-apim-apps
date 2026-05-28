@@ -43,19 +43,22 @@ export default class Utils {
 
     // Poll GET /apis/<id> until 200 — DS topology can return a create id before
     // the API is retrievable, causing 500s on follow-ups (DS_Analysis_27, RC-1).
+    // Throws on both failure modes so the root cause surfaces immediately
+    // rather than as a confusing UI selector timeout later.
     static waitForApiRetrievable(token, apiId) {
         if (!apiId) {
-            // Nothing to poll — a failed create resolved without an id.
-            // Skip rather than hammer GET /apis/undefined for the full ceiling.
-            cy.log('waitForApiRetrievable: no apiId given; skipping readiness poll');
-            return cy.wrap(null);
+            throw new Error('waitForApiRetrievable: API create did not return an id');
         }
         const curl = `curl -k -s -f --retry 30 --retry-delay 2 --retry-all-errors \
         -o /dev/null \
         -H "Authorization: Bearer ${token}" "${Cypress.config().baseUrl}/api/am/publisher/v4/apis/${apiId}"`;
         return cy.exec(curl, { failOnNonZeroExit: false }).then((result) => {
             if (result.code !== 0) {
-                cy.log(`waitForApiRetrievable: API ${apiId} not retrievable after readiness poll (curl exit ${result.code}); proceeding`);
+                throw new Error(
+                    `waitForApiRetrievable: API ${apiId} was not retrievable after 60s readiness poll ` +
+                    `(curl exit ${result.code}). Likely cause: eventhub propagation lag or an APIM-side error; ` +
+                    `check ACP carbon logs for this API id.`
+                );
             }
         });
     }
