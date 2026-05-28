@@ -269,21 +269,21 @@ Cypress.Commands.add('deleteAllApis', () => {
 // Cypress-command wrapper around Utils.waitForApiRetrievable — for UI-created
 // APIs whose id is read from /publisher/apis/<id>/overview (RC-1).
 Cypress.Commands.add('waitForApiRetrievable', (apiId) => {
-    Utils.getApiToken().then((token) => {
-        Utils.waitForApiRetrievable(token, apiId);
+    return Utils.getApiToken().then((token) => {
+        return Utils.waitForApiRetrievable(token, apiId);
     });
 });
 
 /** Extract the API id from the current /publisher/apis/<id>/overview URL and
  *  wait for it to be retrievable. No-op if the URL isn't an overview page. */
 Cypress.Commands.add('waitForCurrentApiRetrievable', () => {
-    cy.url().then((u) => {
+    return cy.url().then((u) => {
         const m = /\/apis\/([^/?#]+)\/overview/.exec(u || '');
         if (m) {
-            cy.waitForApiRetrievable(m[1]);
-        } else {
-            cy.log(`waitForCurrentApiRetrievable: no /apis/<id>/overview id in URL (${u}); skipping`);
+            return cy.waitForApiRetrievable(m[1]);
         }
+        cy.log(`waitForCurrentApiRetrievable: no /apis/<id>/overview id in URL (${u}); skipping`);
+        return cy.wrap(null);
     });
 });
 
