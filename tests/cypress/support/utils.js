@@ -43,27 +43,20 @@ export default class Utils {
 
     // Poll GET /apis/<id> until 200 — DS topology can return a create id before
     // the API is retrievable, causing 500s on follow-ups (DS_Analysis_27, RC-1).
-    // Uses cy.request (not cy.exec curl) so the Bearer token isn't placed in
-    // shell process args / visible to ps on the shared CI agent.
-    static waitForApiRetrievable(token, apiId, attemptsLeft = 30) {
+    static waitForApiRetrievable(token, apiId) {
         if (!apiId) {
             // Nothing to poll — a failed create resolved without an id.
             // Skip rather than hammer GET /apis/undefined for the full ceiling.
             cy.log('waitForApiRetrievable: no apiId given; skipping readiness poll');
             return cy.wrap(null);
         }
-        return cy.request({
-            method: 'GET',
-            url: `${Cypress.config().baseUrl}/api/am/publisher/v4/apis/${apiId}`,
-            headers: { Authorization: `Bearer ${token}` },
-            failOnStatusCode: false,
-        }).then((res) => {
-            if (res.status >= 200 && res.status < 300) return null;
-            if (attemptsLeft <= 1) {
-                cy.log(`waitForApiRetrievable: API ${apiId} not retrievable after readiness poll (last status ${res.status}); proceeding`);
-                return null;
+        const curl = `curl -k -s -f --retry 30 --retry-delay 2 --retry-all-errors \
+        -o /dev/null \
+        -H "Authorization: Bearer ${token}" "${Cypress.config().baseUrl}/api/am/publisher/v4/apis/${apiId}"`;
+        return cy.exec(curl, { failOnNonZeroExit: false }).then((result) => {
+            if (result.code !== 0) {
+                cy.log(`waitForApiRetrievable: API ${apiId} not retrievable after readiness poll (curl exit ${result.code}); proceeding`);
             }
-            return cy.wait(2000).then(() => Utils.waitForApiRetrievable(token, apiId, attemptsLeft - 1));
         });
     }
 
