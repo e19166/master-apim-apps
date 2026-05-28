@@ -268,22 +268,28 @@ Cypress.Commands.add('deleteAllApis', () => {
 
 // Cypress-command wrapper around Utils.waitForApiRetrievable — for UI-created
 // APIs whose id is read from /publisher/apis/<id>/overview (RC-1).
+// Do not `return` from these wrappers. Utils.getApiToken() wraps cy commands
+// inside a `new Cypress.Promise(...)`, so an explicit `return` would surface
+// a Cypress.Promise containing cy.* calls and trip Cypress's "returned a
+// promise from a command while also invoking cy commands" detector. Without
+// the return, the inner cy commands still queue and run in order via the
+// command queue, which is what callers actually wait on.
 Cypress.Commands.add('waitForApiRetrievable', (apiId) => {
-    return Utils.getApiToken().then((token) => {
-        return Utils.waitForApiRetrievable(token, apiId);
+    Utils.getApiToken().then((token) => {
+        Utils.waitForApiRetrievable(token, apiId);
     });
 });
 
 /** Extract the API id from the current /publisher/apis/<id>/overview URL and
  *  wait for it to be retrievable. No-op if the URL isn't an overview page. */
 Cypress.Commands.add('waitForCurrentApiRetrievable', () => {
-    return cy.url().then((u) => {
+    cy.url().then((u) => {
         const m = /\/apis\/([^/?#]+)\/overview/.exec(u || '');
         if (m) {
-            return cy.waitForApiRetrievable(m[1]);
+            cy.waitForApiRetrievable(m[1]);
+        } else {
+            cy.log(`waitForCurrentApiRetrievable: no /apis/<id>/overview id in URL (${u}); skipping`);
         }
-        cy.log(`waitForCurrentApiRetrievable: no /apis/<id>/overview id in URL (${u}); skipping`);
-        return cy.wrap(null);
     });
 });
 
