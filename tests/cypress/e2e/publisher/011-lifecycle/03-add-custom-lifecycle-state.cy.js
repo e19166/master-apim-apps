@@ -27,11 +27,8 @@ const lifecycleConfig = JSON.parse(JSON.stringify(lifecycleConfigJson));
 const apiName = Utils.generateName();
 const apiVersion = '1.0.0';
 
-// Captured live tenant-config — used both to PATCH only the LifeCycle field
-// for the test and to restore the original in after(). The shipped
-// tenant-conf.json fixture only carries 11 of 30+ sections; PUT-ing it
-// strips the rest and breaks the DS Publisher's API-overview rendering
-// (DS_Analysis_37 — Failure 3, 011-lifecycle/03 test 2).
+// Capture live tenant-config so after() can restore it; the shipped fixture
+// only carries 11 of 30+ sections, so PUT-ing it would strip the rest.
 let capturedTenantConfig = null;
 
     before(function () {
@@ -54,9 +51,8 @@ let capturedTenantConfig = null;
             cy.log('tenant-config capture missing; skipping restore (suite may have failed in before hook)');
             return;
         }
-        // Clear cookies before re-login: test 2 left a cached publisher session
-        // that redirects /admin past the login form, breaking portalLogin's
-        // visibility gate (DS_Analysis_37 #44 after-hook regression).
+        // Clear cookies first: a leftover publisher session redirects /admin past
+        // the login form, breaking portalLogin's visibility gate.
         cy.clearCookies();
         cy.clearLocalStorage();
         cy.updateTenantConfig(adminUsername, adminPassword, superTenant, capturedTenantConfig);

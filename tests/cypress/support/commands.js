@@ -123,7 +123,7 @@ Cypress.Commands.add('portalLogin', (username, password, portal, tenant = 'carbo
         const waitForAuthOutcome = (remainingPolls = 15) => {
             cy.location('href', { timeout: Cypress.env('largeTimeout') }).then((rawHref) => {
                 // cy.location('href') can be undefined mid-redirect; .then() doesn't retry,
-                // so coerce to '' and let the poll loop try again (DS_Analysis_28, Group H).
+                // so coerce to '' and let the poll loop try again.
                 const href = rawHref || '';
                 if (href.includes(`/${portal}`)) {
                     // Null-safe subject — url() can be undefined during the OAuth redirect.
@@ -266,14 +266,8 @@ Cypress.Commands.add('deleteAllApis', () => {
     })
 });
 
-// Cypress-command wrapper around Utils.waitForApiRetrievable — for UI-created
-// APIs whose id is read from /publisher/apis/<id>/overview (RC-1).
-// Do not `return` from these wrappers. Utils.getApiToken() wraps cy commands
-// inside a `new Cypress.Promise(...)`, so an explicit `return` would surface
-// a Cypress.Promise containing cy.* calls and trip Cypress's "returned a
-// promise from a command while also invoking cy commands" detector. Without
-// the return, the inner cy commands still queue and run in order via the
-// command queue, which is what callers actually wait on.
+// Don't `return` — getApiToken yields a Cypress.Promise wrapping cy.* calls,
+// which would trip Cypress's "returned promise while invoking cy commands" detector.
 Cypress.Commands.add('waitForApiRetrievable', (apiId) => {
     Utils.getApiToken().then((token) => {
         Utils.waitForApiRetrievable(token, apiId);
@@ -339,8 +333,8 @@ Cypress.Commands.add('createAPIByRestAPIDesign', (name = null, version = null, c
         return false
     });
     cy.wait(5000);
-    // RC-1: the create wizard has navigated to /apis/<id>/overview — block
-    // until that API is retrievable before navigating on.
+    // The create wizard has navigated to /apis/<id>/overview — wait until that
+    // API is retrievable before the next navigation.
     cy.waitForCurrentApiRetrievable();
     cy.visit(`/publisher/apis/`).wait(5000)
     cy.get(`#${apiName}`, { timeout: Cypress.env('largeTimeout') }).click();
@@ -382,8 +376,8 @@ Cypress.Commands.add('createAndPublishAPIByRestAPIDesign', (name = null, version
     // Wait for the api to be created
     cy.url({ timeout: Cypress.env('largeTimeout') }).should('contain', '/overview');
 
-    // RC-1: block until the new API is retrievable before deploy/publish, so
-    // the follow-up operations don't 500 with "Unable to find the API".
+    // Wait until the new API is retrievable before deploy/publish so the follow-up
+    // operations don't 500 with "Unable to find the API".
     cy.waitForCurrentApiRetrievable();
 
     // Deploy the API

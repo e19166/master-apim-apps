@@ -41,10 +41,8 @@ export default class Utils {
         })
     }
 
-    // Poll GET /apis/<id> until 200 — DS topology can return a create id before
-    // the API is retrievable, causing 500s on follow-ups (DS_Analysis_27, RC-1).
-    // Throws on both failure modes so the root cause surfaces immediately
-    // rather than as a confusing UI selector timeout later.
+    // Poll GET /apis/<id> until 200 — create can return an id before the API is
+    // retrievable, causing 500s on follow-ups; throw so the cause surfaces directly.
     static waitForApiRetrievable(token, apiId) {
         if (!apiId) {
             throw new Error('waitForApiRetrievable: API create did not return an id');
@@ -81,7 +79,7 @@ export default class Utils {
                         -H "Authorization: Bearer ${token}"  "${Cypress.config().baseUrl}/api/am/publisher/v4/apis/import-openapi"`;
                         cy.exec(curl).then(result => {
                             const apiId = JSON.parse(result.stdout);
-                            // RC-1: block until the new API is retrievable before resolving.
+                            // Wait until the new API is retrievable before resolving.
                             Utils.waitForApiRetrievable(token, apiId.id).then(() => {
                                 resolve(apiId.id);
                             });
@@ -113,7 +111,7 @@ export default class Utils {
                             cy.log(result.stdout);
                             cy.log(result.stderr);
                             const apiId = JSON.parse(result.stdout);
-                            // RC-1: block until the new API is retrievable before resolving.
+                            // Wait until the new API is retrievable before resolving.
                             Utils.waitForApiRetrievable(token, apiId.id).then(() => {
                                 resolve(apiId.id);
                             });

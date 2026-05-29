@@ -144,10 +144,8 @@ describe("Set publisher access control and visibility by roles", () => {
             }
         });
 
-        // beforeEach (not before): Cypress doesn't retry `before all` hook
-        // failures, so a chai-jQuery race inside loginToPublisher's form
-        // visibility assertion makes the spec terminally red. Using
-        // beforeEach lets Cypress's per-test retries cover the flake.
+        // beforeEach (not before): a chai-jQuery race in loginToPublisher's form
+        // visibility check would make the spec terminally red without per-test retries.
         beforeEach(function () {
             cy.clearCookies();
             cy.clearLocalStorage();
