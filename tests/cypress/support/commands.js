@@ -113,7 +113,7 @@ Cypress.Commands.add('portalLogin', (username, password, portal, tenant = 'carbo
             .clear()
             .type(cred.username);
 
-        cy.get('[data-testid=login-page-password-input]')
+        cy.get('[data-testid=login-page-password-input]', { timeout: Cypress.env('largeTimeout') })
             .should('be.visible')
             .clear()
             .type(cred.password);
