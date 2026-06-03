@@ -69,13 +69,13 @@ describe("Anonymous view apis", () => {
 
                 cy.wait('@generateKeys', { timeout: Cypress.env('largeTimeout') });
 
-                cy.get('body').then(($body) => {
-                    if ($body.find('[data-testid="secret-value-dialog"]').length > 0) {
-                        cy.get('[data-testid="secret-dialog-close"]', { timeout: Cypress.env('largeTimeout') })
-                            .should('be.visible')
-                            .click();
-                    }
-                });
+                // Retry-until-visible: the dialog mounts a few ms after @generateKeys
+                // resolves, which a one-shot find() can miss on LAN-IP transport.
+                cy.get('[data-testid="secret-value-dialog"]', { timeout: Cypress.env('largeTimeout') })
+                    .should('be.visible');
+                cy.get('[data-testid="secret-dialog-close"]', { timeout: Cypress.env('largeTimeout') })
+                    .should('be.visible')
+                    .click();
 
                 cy.wait('@oauthKeys', { timeout: Cypress.env('largeTimeout') }).then(() => {
                     cy.get('#wizard-next-3-btn', { timeout: Cypress.env('largeTimeout') }).click();
