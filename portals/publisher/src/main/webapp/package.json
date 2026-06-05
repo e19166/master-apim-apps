@@ -216,6 +216,12 @@
         },
         "draft-js": {
             "immutable": "3.8.3"
+        },
+        "msw": {
+            "cookie": "0.7.2"
+        },
+        "postman-collection": {
+            "semver": "7.8.2"
         }
     }
 }

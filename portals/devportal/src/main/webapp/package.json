@@ -93,7 +93,7 @@
         "xml-formatter": "3.6.6"
     },
     "devDependencies": {
-        "@babel/core": "7.28.0",
+        "@babel/core": "7.29.7",
         "@babel/eslint-parser": "7.28.0",
         "@babel/plugin-syntax-dynamic-import": "7.8.3",
         "@babel/plugin-transform-class-properties": "7.27.1",
@@ -190,6 +190,9 @@
         "@asyncapi/parser": {
             ".": "3.4.0",
             "@asyncapi/specs": "6.9.0"
+        },
+        "postman-collection": {
+            "semver": "7.8.2"
         },
         "yaml": "1.10.3"
     }
