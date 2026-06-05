@@ -55,12 +55,11 @@
         "fetch-to-curl": "0.6.0",
         "fs-react": "0.0.4",
         "graphiql": "5.2.2",
-        "graphiql-subscriptions-fetcher": "0.0.2",
         "graphql": "16.9.0",
         "graphql-ws": "5.16.0",
         "html-react-parser": "4.2.10",
         "js-file-download": "0.4.12",
-        "js-yaml": "4.1.1",
+        "js-yaml": "4.2.0",
         "lodash": "4.18.1",
         "lodash.clonedeep": "4.5.0",
         "lodash.isplainobject": "4.0.6",
@@ -88,7 +87,7 @@
         "remark-gfm": "3.0.1",
         "stream-browserify": "3.0.0",
         "swagger-client": "3.37.1",
-        "swagger-ui-react": "5.32.1",
+        "swagger-ui-react": "5.32.6",
         "url": "0.11.3",
         "xml-formatter": "3.6.6"
     },
@@ -113,7 +112,6 @@
         "babel-plugin-react-intl-auto": "3.3.0",
         "buffer": "6.0.3",
         "chai": "4.4.1",
-        "clean-webpack-plugin": "4.0.0",
         "cross-env": "7.0.3",
         "crypto-browserify": "3.12.1",
         "css-loader": "7.1.2",
@@ -144,7 +142,7 @@
         "underscore-template-loader": "1.2.0",
         "url-loader": "4.1.1",
         "vm-browserify": "1.1.2",
-        "webpack": "5.105.4",
+        "webpack": "5.107.2",
         "webpack-bundle-analyzer": "4.10.2",
         "webpack-cli": "5.1.4",
         "webpack-deadcode-plugin": "0.1.17",
@@ -163,7 +161,7 @@
             "minimatch": "3.1.5"
         },
         "openapi-to-postmanv2": {
-            "js-yaml": "4.1.1"
+            "js-yaml": "4.2.0"
         },
         "@asyncapi/react-component": {
             ".": "2.6.3",
@@ -194,6 +192,7 @@
         "postman-collection": {
             "semver": "7.8.2"
         },
-        "yaml": "1.10.3"
+        "yaml": "1.10.3",
+        "glob": "10.5.0"
     }
 }
