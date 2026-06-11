@@ -199,10 +199,11 @@ class MCPServer extends Resource {
      * @param {Object} [securityInfo] - Security information for the MCP Server.
      * @returns {Promise<MCPServer>} A promise that resolves to the created MCPServer instance.
      */
-    createMCPServerUsingMCPServerURL(mcpServerUrl, securityInfo = null) {
+    createMCPServerUsingMCPServerURL(mcpServerUrl, securityInfo = null, appendMCPPath = true) {
         let payload;
         const promisedCreate = this.client.then(client => {
             const apiData = this.getDataFromSpecFields(client);
+            apiData.appendMCPPath = appendMCPPath;
 
             payload = {
                 requestBody: {
@@ -302,7 +303,7 @@ class MCPServer extends Resource {
      * @param {string} [securityInfo.value] - The security header value.
      * @returns {Promise} A promise that resolves to the validation result.
      */
-    static validateThirdPartyMCPServerUrl(url, securityInfo = null) {
+    static validateThirdPartyMCPServerUrl(url, securityInfo = null, appendMCPPath = true) {
         const apiClient = new APIClientFactory()
             .getAPIClient(
                 Utils.getCurrentEnvironment(),
@@ -315,6 +316,7 @@ class MCPServer extends Resource {
             const requestBody = {
                 requestBody: {
                     url,
+                    appendMCPPath,
                     securityInfo: securityInfo || {
                         isSecure: false,
                         header: '',

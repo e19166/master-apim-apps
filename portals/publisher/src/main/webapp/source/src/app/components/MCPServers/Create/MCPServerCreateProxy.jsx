@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import React, { useReducer, useState } from 'react';
+import React, { useEffect, useReducer, useState } from 'react';
 import { styled } from '@mui/material/styles';
 import PropTypes from 'prop-types';
 import Box from '@mui/material/Box';
@@ -39,6 +39,8 @@ import VisibilityOff from '@mui/icons-material/VisibilityOff';
 import IconButton from '@mui/material/IconButton';
 import InputAdornment from '@mui/material/InputAdornment';
 import Tooltip from '@mui/material/Tooltip';
+import FormControlLabel from '@mui/material/FormControlLabel';
+import Switch from '@mui/material/Switch';
 import { Link } from 'react-router-dom';
 import Alert from 'AppComponents/Shared/Alert';
 import CircularProgress from '@mui/material/CircularProgress';
@@ -129,6 +131,7 @@ const MCPServerCreateProxy = (props) => {
     function mcpServerInputsReducer(currentState, inputAction) {
         const { action, value } = inputAction;
         switch (action) {
+            case 'appendMCPPath':
             case 'type':
             case 'name':
             case 'displayName':
@@ -155,7 +158,17 @@ const MCPServerCreateProxy = (props) => {
         mcpServerUrl: '',
         securityHeader: '',
         securityValue: '',
+        appendMCPPath: false,
     });
+
+    useEffect(() => {
+        if (settings) {
+            inputsDispatcher({
+                action: 'appendMCPPath',
+                value: settings.mcpPathAppendEnabled !== false,
+            });
+        }
+    }, [settings]);
 
     /**
      * Handle input change events
@@ -212,7 +225,7 @@ const MCPServerCreateProxy = (props) => {
             value: securityValue || ''
         };
 
-        MCPServer.validateThirdPartyMCPServerUrl(mcpServerUrl, securityInfo)
+        MCPServer.validateThirdPartyMCPServerUrl(mcpServerUrl, securityInfo, mcpServerInputs.appendMCPPath)
             .then((response) => {
                 const { body } = response;
                 if (body.isValid) {
@@ -257,6 +270,7 @@ const MCPServerCreateProxy = (props) => {
             securityValue,
             gatewayType,
             operations = [],
+            appendMCPPath = true,
         } = mcpServerInputs;
 
         let defaultGatewayType;
@@ -307,7 +321,8 @@ const MCPServerCreateProxy = (props) => {
         const newMCPServer = new MCPServer(additionalProperties);
         const promisedCreatedMCPServer = newMCPServer.createMCPServerUsingMCPServerURL(
             mcpServerUrl,
-            securityInfo
+            securityInfo,
+            appendMCPPath,
         );
         promisedCreatedMCPServer
             .then((mcpServer) => {
@@ -506,6 +521,30 @@ const MCPServerCreateProxy = (props) => {
                                                     }}
                                                 />
                                             </Grid>
+                                            {settings?.mcpPathAppendEnabled === false && (
+                                                <Grid item xs={12}>
+                                                    <FormControlLabel
+                                                        control={
+                                                            <Switch
+                                                                checked={mcpServerInputs.appendMCPPath}
+                                                                onChange={(e) => inputsDispatcher({
+                                                                    action: 'appendMCPPath',
+                                                                    value: e.target.checked,
+                                                                })}
+                                                                name='appendMCPPath'
+                                                                color='primary'
+                                                            />
+                                                        }
+                                                        label={
+                                                            <FormattedMessage
+                                                                id={'MCPServers.Create.MCPServerCreateProxy'
+                                                                    + '.appendMCPPath.label'}
+                                                                defaultMessage='Append /mcp to backend endpoint URL'
+                                                            />
+                                                        }
+                                                    />
+                                                </Grid>
+                                            )}
                                         </Grid>
                                     </AccordionDetails>
                                 </Accordion>
