@@ -217,7 +217,7 @@ const EndpointCard = ({
             return;
         }
         setIsSyncing(true);
-        MCPServer.validateThirdPartyMCPServerUrl(url, null, true, apiObject.id, endpointType)
+        MCPServer.validateThirdPartyMCPServerUrl(url, null, apiObject.appendMCPPath, apiObject.id, endpointType)
             .then((response) => {
                 const { body } = response;
                 const freshContent = body.content;
