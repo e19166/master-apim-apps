@@ -28,19 +28,20 @@ describe("Api Definition", () => {
     })
 
     it.only("Download api", () => {
-        Utils.addAPI({ name: apiName, version: apiVersion }).then((apiId) => {
+        cy.wrap(Utils.addAPI({ name: apiName, version: apiVersion })).then((apiId) => {
             cy.visit(`/publisher/apis/${apiId}/overview`);
             cy.get('#itest-api-details-api-config-acc').click();
             cy.get('#left-menu-itemAPIdefinition').click();
+            cy.intercept('GET', '**/apis/export*').as('exportApi');
             cy.get('#download-api-btn').click();
-
-            // Downloading API
-            const fileName = `${publisher}-${apiName}-${apiVersion}`;
             const downloadsFolder = Cypress.config('downloadsFolder')
-            const downloadedFilename = `${downloadsFolder}/${fileName}.zip`;
-
-            cy.readFile(downloadedFilename, 'binary', { timeout: 15000 })
-                .should(buffer => expect(buffer.length).to.be.gt(100));
+            cy.wait('@exportApi', { timeout: Cypress.env('largeTimeout') }).then((interception) => {
+                const disposition = interception.response.headers['content-disposition'];
+                const fileName = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/
+                    .exec(disposition)[1].replace(/['"]/g, '');
+                cy.readFile(`${downloadsFolder}/${fileName}`, 'binary', { timeout: 15000 })
+                    .should(buffer => expect(buffer.length).to.be.gt(100));
+            });
             // Test is done. Now delete the api
             Utils.deleteAPI(apiId);
         });

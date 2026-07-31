@@ -110,12 +110,16 @@ describe("Download API Product", () => {
                         cy.get('#itest-api-name-version').contains(productName);
 
                         // download API product
-                        const fileName = `${publisher}-${productName}-${productVersion}`;
                         const downloadsFolder = Cypress.config('downloadsFolder')
-                        const downloadedFilename = `${downloadsFolder}/${fileName}.zip`;
+                        cy.intercept('GET', '**/api-products/export*').as('exportProduct');
                         cy.get('#download-api-btn').click();
-                        cy.readFile(downloadedFilename, 'binary', { timeout: 15000 })
-                            .should(buffer => expect(buffer.length).to.be.gt(100));
+                        cy.wait('@exportProduct', { timeout: Cypress.env('largeTimeout') }).then((interception) => {
+                            const disposition = interception.response.headers['content-disposition'];
+                            const fileName = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/
+                                .exec(disposition)[1].replace(/['"]/g, '');
+                            cy.readFile(`${downloadsFolder}/${fileName}`, 'binary', { timeout: 15000 })
+                                .should(buffer => expect(buffer.length).to.be.gt(100));
+                        });
                         
                         // delete API product
                         cy.get(`#itest-id-deleteapi-icon-button`).click();
