@@ -514,6 +514,10 @@ const AddEditAIEndpoint = ({
 
     const url = getBasePath(apiObject.apiType) + apiObject.id + '/endpoints';
 
+    const IS_AWS_SIGV4_AUTH_ENABLED = (config) =>
+        config?.authenticationConfiguration?.enabled === true &&
+        config?.authenticationConfiguration?.type === 'aws';
+
     useEffect(() => {
         try {
             if (state.deploymentStage === CONSTS.DEPLOYMENT_STAGE.production) {
@@ -1008,10 +1012,9 @@ const AddEditAIEndpoint = ({
     const IS_APIKEY_AUTH_ENABLED = (config) =>
         config?.authenticationConfiguration?.enabled === true &&
         config?.authenticationConfiguration?.type === 'apikey';
-    const IS_AWS_SIGV4_AUTH_ENABLED = (config) =>
-        config?.authenticationConfiguration?.enabled === true &&
-        config?.authenticationConfiguration?.type === 'aws';
+
     const { regions } = Configurations.apis.endpoint.aws;
+    
     return (
         <StyledGrid container justifyContent='center'>
             <Grid item sm={12} md={12} lg={8}>
