@@ -112,7 +112,6 @@ function actualContext({ context, version }) {
 }
 
 
-
 /**
  * Reducer
  * @param {JSON} state State.
