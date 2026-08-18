@@ -24,11 +24,11 @@ import Utils from "@support/utils";
 describe("Developer Portal - Token Refresh", () => {
     const { carbonUsername, carbonPassword } = Utils.getUserInfo();
 
-    before(() => {
-        cy.loginToDevportal(carbonUsername, carbonPassword);
-    });
-
     it("should successfully exchange a refresh token for new access token cookies", () => {
+        // Login inside the test — Cypress 12+ clears cookies between tests (testIsolation: true),
+        // so a before() hook cannot reliably pass cookies into it() blocks.
+        cy.loginToDevportal(carbonUsername, carbonPassword);
+
         // cy.request shares the browser cookie jar, so the httpOnly AM_REF_TOKEN_DEFAULT_P2
         // is sent automatically alongside the JS-readable part passed as the URL param.
         cy.getCookie("WSO2_AM_REFRESH_TOKEN_1_Default")
