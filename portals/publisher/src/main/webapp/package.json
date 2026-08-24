@@ -178,6 +178,9 @@
         "react-syntax-highlighter": {
             "prismjs": "1.30.0"
         },
+        "swagger-ui-react": {
+            "js-yaml": "4.2.0"
+        },
         "lodash": "4.18.1",
         "@stoplight/elements": {
             "@stoplight/react-error-boundary": "3.0.0"
