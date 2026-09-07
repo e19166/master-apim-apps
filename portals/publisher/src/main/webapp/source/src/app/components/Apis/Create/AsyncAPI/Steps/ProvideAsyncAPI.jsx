@@ -226,14 +226,7 @@ export default function ProvideAsyncAPI(props) {
                 onValidate(isValidURL);
                 setIsValidating(false);
             }).catch((error) => {
-                setValidity({ ...isValid, url: { message: error.response?.body?.description
-                    || error.response?.body?.message
-                    || error.message
-                    || intl.formatMessage({
-                        id: 'Apis.Create.AsyncAPI.Steps.ProvideAsyncAPI.url.validation.error',
-                        defaultMessage: 'Failed to validate the AsyncAPI URL. Please try again.',
-                    }),
-                } });
+                setValidity({ url: { message: error.message } });
                 onValidate(false);
                 setIsValidating(false);
                 console.error(error);
