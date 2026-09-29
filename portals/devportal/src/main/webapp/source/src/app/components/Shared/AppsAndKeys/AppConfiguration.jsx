@@ -194,7 +194,19 @@ const AppConfiguration = (props) => {
             id: 'Shared.AppsAndKeys.AppConfiguration.constraint.error.regexInvalid',
             defaultMessage: 'Value must match the required pattern: {pattern}',
         },
+        requiredWithConstraint: {
+            id: 'Shared.AppsAndKeys.AppConfiguration.constraint.required',
+            defaultMessage: 'This field is required. {hint}',
+        },
     });
+
+    const hasConstraint = !!(config.constraint && config.constraint.type);
+    const isRequiredByConstraint = hasConstraint && config.type === 'input' && !config.multiple;
+    const isBlankValue = selectedValue === undefined || selectedValue === null
+        || String(selectedValue).trim() === '' || selectedValue === 'N/A';
+    // The backend returns "N/A" when no value is set. Show it as empty only when the field is mandatory
+    // due to a constraint; otherwise keep showing "N/A" (the server default applies).
+    const displayValue = (isRequiredByConstraint && isBlankValue) ? '' : selectedValue;
     
     /**
      * This method is used to handle the updating of key generation
@@ -234,6 +246,19 @@ const AppConfiguration = (props) => {
         }
         return tooltip;
     }
+
+    const getInputHelperText = () => {
+        if (constraintError) {
+            return constraintError;
+        }
+        if (isRequiredByConstraint && isBlankValue) {
+            const hint = getConstraintHint(config.constraint, props.intl, constraintMessages);
+            if (hint) {
+                return props.intl.formatMessage(constraintMessages.requiredWithConstraint, { hint });
+            }
+        }
+        return getAppConfigToolTip();
+    };
 
     /**
      * Update the state when new props are available
@@ -418,11 +443,12 @@ const AppConfiguration = (props) => {
                                 fullWidth
                                 id={config.name}
                                 label={getAppConfigLabel()}
-                                value={selectedValue}
+                                value={displayValue}
+                                required={isRequiredByConstraint}
                                 name={config.name}
                                 onChange={e => handleAppRequestChange(e)}
                                 error={!!constraintError}
-                                helperText={constraintError || getAppConfigToolTip()}
+                                helperText={getInputHelperText()}
                                 FormHelperTextProps={constraintError ? { error: true } : {}}
                                 margin='dense'
                                 size='small'
@@ -457,11 +483,12 @@ const AppConfiguration = (props) => {
                                 fullWidth
                                 id={config.name}
                                 label={getAppConfigLabel()}
-                                value={selectedValue}
+                                value={displayValue}
+                                required={isRequiredByConstraint}
                                 name={config.name}
                                 onChange={e => handleAppRequestChange(e)}
                                 error={!!constraintError}
-                                helperText={constraintError || getAppConfigToolTip()}
+                                helperText={getInputHelperText()}
                                 FormHelperTextProps={constraintError ? { error: true } : {}}
                                 margin='dense'
                                 variant='outlined'
