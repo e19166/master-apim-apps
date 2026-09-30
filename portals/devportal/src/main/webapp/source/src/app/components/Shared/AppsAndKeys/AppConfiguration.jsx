@@ -108,6 +108,7 @@ const AppConfiguration = (props) => {
 
     const {
         config, isUserOwner, previousValue, handleChange, subscriptionScopes, onValidationError,
+        showValidationErrors,
     } = props;
 
     const [selectedValue, setSelectedValue] = useState(previousValue);
@@ -246,6 +247,8 @@ const AppConfiguration = (props) => {
         }
         return tooltip;
     }
+
+    const showRequiredError = !!showValidationErrors && isRequiredByConstraint && isBlankValue;
 
     const getInputHelperText = () => {
         if (constraintError) {
@@ -445,11 +448,12 @@ const AppConfiguration = (props) => {
                                 label={getAppConfigLabel()}
                                 value={displayValue}
                                 required={isRequiredByConstraint}
+                                sx={isRequiredByConstraint ? { '& .MuiFormLabel-root .MuiFormLabel-asterisk': { color: '#d32f2f !important' } } : undefined}
                                 name={config.name}
                                 onChange={e => handleAppRequestChange(e)}
-                                error={!!constraintError}
+                                error={!!constraintError || showRequiredError}
                                 helperText={getInputHelperText()}
-                                FormHelperTextProps={constraintError ? { error: true } : {}}
+                                FormHelperTextProps={(constraintError || showRequiredError) ? { error: true } : {}}
                                 margin='dense'
                                 size='small'
                                 variant='outlined'
@@ -485,11 +489,12 @@ const AppConfiguration = (props) => {
                                 label={getAppConfigLabel()}
                                 value={displayValue}
                                 required={isRequiredByConstraint}
+                                sx={isRequiredByConstraint ? { '& .MuiFormLabel-root .MuiFormLabel-asterisk': { color: '#d32f2f !important' } } : undefined}
                                 name={config.name}
                                 onChange={e => handleAppRequestChange(e)}
-                                error={!!constraintError}
+                                error={!!constraintError || showRequiredError}
                                 helperText={getInputHelperText()}
-                                FormHelperTextProps={constraintError ? { error: true } : {}}
+                                FormHelperTextProps={(constraintError || showRequiredError) ? { error: true } : {}}
                                 margin='dense'
                                 variant='outlined'
                                 disabled={!isOrgWideAppUpdateEnabled && !isUserOwner}
