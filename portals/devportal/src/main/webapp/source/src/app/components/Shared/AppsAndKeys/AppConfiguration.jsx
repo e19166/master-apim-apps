@@ -53,6 +53,17 @@ const classes = {
     removeHelperPadding: `${PREFIX}-removeHelperPadding`
 };
 
+// Highlights the required asterisk of fields made mandatory by an admin defined constraint
+const requiredAsteriskSx = { '& .MuiFormLabel-root .MuiFormLabel-asterisk': { color: 'error.main' } };
+
+/**
+ * Checks whether a config value should be treated as not set. The backend returns "N/A" when no value is set.
+ * @param {*} value the config value.
+ * @returns {boolean} true if the value is blank.
+ */
+const isBlank = (value) => value === undefined || value === null
+    || String(value).trim() === '' || value === 'N/A';
+
 // TODO jss-to-styled codemod: The Fragment root was replaced by div. Change the tag if needed.
 const Root = styled('div')(
     ({ theme }) => ({
@@ -203,11 +214,27 @@ const AppConfiguration = (props) => {
 
     const hasConstraint = !!(config.constraint && config.constraint.type);
     const isRequiredByConstraint = hasConstraint && config.type === 'input' && !config.multiple;
-    const isBlankValue = selectedValue === undefined || selectedValue === null
-        || String(selectedValue).trim() === '' || selectedValue === 'N/A';
-    // The backend returns "N/A" when no value is set. Show it as empty only when the field is mandatory
-    // due to a constraint; otherwise keep showing "N/A" (the server default applies).
+    const isRequired = !!config.required || isRequiredByConstraint;
+    const isBlankValue = isBlank(selectedValue);
+    // Show a blank value as empty only when the field is mandatory due to a constraint;
+    // otherwise keep showing "N/A" (the server default applies).
     const displayValue = (isRequiredByConstraint && isBlankValue) ? '' : selectedValue;
+
+    /**
+     * Checks whether a required field is empty.
+     * @param {*} fieldValue the current value of the field.
+     * @returns {string|boolean} the error message when empty, otherwise false.
+     */
+    const hasMandatoryError = (fieldValue) => {
+        let error = false;
+        if (fieldValue === '' || (Array.isArray(fieldValue) && !fieldValue.length)) {
+            error = props.intl.formatMessage({
+                defaultMessage: 'Required field is empty',
+                id: 'Shared.AppsAndKeys.KeyConfCiguration.required.empty.error',
+            });
+        }
+        return error;
+    };
     
     /**
      * This method is used to handle the updating of key generation
@@ -224,7 +251,9 @@ const AppConfiguration = (props) => {
         const result = validateConstraint(newValue, constraint, props.intl, constraintMessages);
         setConstraintError(result.valid ? '' : result.message);
         if (onValidationError) {
-            onValidationError(config.name, !result.valid);
+            const mandatoryInvalid = (config.required && Boolean(hasMandatoryError(newValue)))
+                || (isRequiredByConstraint && isBlank(newValue));
+            onValidationError(config.name, !result.valid || mandatoryInvalid);
         }
 
         handleChange('additionalProperties', event);
@@ -272,7 +301,12 @@ const AppConfiguration = (props) => {
         setIsOrgWideAppUpdateEnabled(orgWideAppUpdateEnabled);
         // Validate the values against constraint on load
         if (onValidationError) {
-            onValidationError(config.name, !validateConstraint(String(previousValue ?? ''), config.constraint, null, null).valid);
+            const constraintInvalid = !validateConstraint(
+                String(previousValue ?? ''), config.constraint, null, null,
+            ).valid;
+            const mandatoryInvalid = (config.required && Boolean(hasMandatoryError(previousValue)))
+                || (isRequiredByConstraint && isBlank(previousValue));
+            onValidationError(config.name, constraintInvalid || mandatoryInvalid);
         }
     }, [previousValue, settingsContext]);
 
@@ -447,11 +481,12 @@ const AppConfiguration = (props) => {
                                 id={config.name}
                                 label={getAppConfigLabel()}
                                 value={displayValue}
-                                required={isRequiredByConstraint}
-                                sx={isRequiredByConstraint ? { '& .MuiFormLabel-root .MuiFormLabel-asterisk': { color: '#d32f2f !important' } } : undefined}
                                 name={config.name}
                                 onChange={e => handleAppRequestChange(e)}
-                                error={!!constraintError || showRequiredError}
+                                required={isRequired}
+                                sx={isRequiredByConstraint ? requiredAsteriskSx : undefined}
+                                error={!!constraintError || showRequiredError
+                                    || (config.required && Boolean(hasMandatoryError(selectedValue)))}
                                 helperText={getInputHelperText()}
                                 FormHelperTextProps={(constraintError || showRequiredError) ? { error: true } : {}}
                                 margin='dense'
@@ -489,7 +524,7 @@ const AppConfiguration = (props) => {
                                 label={getAppConfigLabel()}
                                 value={displayValue}
                                 required={isRequiredByConstraint}
-                                sx={isRequiredByConstraint ? { '& .MuiFormLabel-root .MuiFormLabel-asterisk': { color: '#d32f2f !important' } } : undefined}
+                                sx={isRequiredByConstraint ? requiredAsteriskSx : undefined}
                                 name={config.name}
                                 onChange={e => handleAppRequestChange(e)}
                                 error={!!constraintError || showRequiredError}
