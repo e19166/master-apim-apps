@@ -50,8 +50,17 @@ const classes = {
     checkboxWrapper: `${PREFIX}-checkboxWrapper`,
     checkboxWrapperColumn: `${PREFIX}-checkboxWrapperColumn`,
     group: `${PREFIX}-group`,
-    removeHelperPadding: `${PREFIX}-removeHelperPadding`
+    removeHelperPadding: `${PREFIX}-removeHelperPadding`,
+    requiredAsterisk: `${PREFIX}-requiredAsterisk`,
 };
+
+/**
+ * Checks whether a config value should be treated as not set. The backend returns "N/A" when no value is set.
+ * @param {*} value the config value.
+ * @returns {boolean} true if the value is blank.
+ */
+const isBlank = (value) => value === undefined || value === null
+    || String(value).trim() === '' || value === 'N/A';
 
 // TODO jss-to-styled codemod: The Fragment root was replaced by div. Change the tag if needed.
 const Root = styled('div')(
@@ -94,7 +103,12 @@ const Root = styled('div')(
             '& p': {
                 margin: '8px 0px',
             },
-        }
+        },
+
+        // Highlights the asterisk of fields made mandatory by an admin defined constraint
+        [`& .${classes.requiredAsterisk} .MuiFormLabel-asterisk`]: {
+            color: theme.palette.error.main,
+        },
     })
 );
 
@@ -108,6 +122,7 @@ const AppConfiguration = (props) => {
 
     const {
         config, isUserOwner, previousValue, handleChange, subscriptionScopes, onValidationError,
+        showValidationErrors,
     } = props;
 
     const [selectedValue, setSelectedValue] = useState(previousValue);
@@ -194,7 +209,35 @@ const AppConfiguration = (props) => {
             id: 'Shared.AppsAndKeys.AppConfiguration.constraint.error.regexInvalid',
             defaultMessage: 'Value must match the required pattern: {pattern}',
         },
+        requiredWithConstraint: {
+            id: 'Shared.AppsAndKeys.AppConfiguration.constraint.required',
+            defaultMessage: 'This field is required. {hint}',
+        },
     });
+
+    const hasConstraint = !!config.constraint?.type;
+    const isRequiredByConstraint = hasConstraint && config.type === 'input' && !config.multiple;
+    const isRequired = !!config.required || isRequiredByConstraint;
+    const isBlankValue = isBlank(selectedValue);
+    // Show a blank value as empty only when the field is mandatory due to a constraint;
+    // otherwise keep showing "N/A" (the server default applies).
+    const displayValue = (isRequiredByConstraint && isBlankValue) ? '' : selectedValue;
+
+    /**
+     * Checks whether a required field is empty.
+     * @param {*} fieldValue the current value of the field.
+     * @returns {string|boolean} the error message when empty, otherwise false.
+     */
+    const hasMandatoryError = (fieldValue) => {
+        let error = false;
+        if (fieldValue === '' || (Array.isArray(fieldValue) && !fieldValue.length)) {
+            error = props.intl.formatMessage({
+                defaultMessage: 'Required field is empty',
+                id: 'Shared.AppsAndKeys.KeyConfCiguration.required.empty.error',
+            });
+        }
+        return error;
+    };
     
     /**
      * This method is used to handle the updating of key generation
@@ -211,7 +254,9 @@ const AppConfiguration = (props) => {
         const result = validateConstraint(newValue, constraint, props.intl, constraintMessages);
         setConstraintError(result.valid ? '' : result.message);
         if (onValidationError) {
-            onValidationError(config.name, !result.valid);
+            const mandatoryInvalid = (config.required && Boolean(hasMandatoryError(newValue)))
+                || (isRequiredByConstraint && isBlank(newValue));
+            onValidationError(config.name, !result.valid || mandatoryInvalid);
         }
 
         handleChange('additionalProperties', event);
@@ -235,6 +280,21 @@ const AppConfiguration = (props) => {
         return tooltip;
     }
 
+    const showRequiredError = !!showValidationErrors && isRequiredByConstraint && isBlankValue;
+
+    const getInputHelperText = () => {
+        if (constraintError) {
+            return constraintError;
+        }
+        if (isRequiredByConstraint && isBlankValue) {
+            const hint = getConstraintHint(config.constraint, props.intl, constraintMessages);
+            if (hint) {
+                return props.intl.formatMessage(constraintMessages.requiredWithConstraint, { hint });
+            }
+        }
+        return getAppConfigToolTip();
+    };
+
     /**
      * Update the state when new props are available
      */
@@ -244,7 +304,12 @@ const AppConfiguration = (props) => {
         setIsOrgWideAppUpdateEnabled(orgWideAppUpdateEnabled);
         // Validate the values against constraint on load
         if (onValidationError) {
-            onValidationError(config.name, !validateConstraint(String(previousValue ?? ''), config.constraint, null, null).valid);
+            const constraintInvalid = !validateConstraint(
+                String(previousValue ?? ''), config.constraint, null, null,
+            ).valid;
+            const mandatoryInvalid = (config.required && Boolean(hasMandatoryError(previousValue)))
+                || (isRequiredByConstraint && isBlank(previousValue));
+            onValidationError(config.name, constraintInvalid || mandatoryInvalid);
         }
     }, [previousValue, settingsContext]);
 
@@ -418,12 +483,15 @@ const AppConfiguration = (props) => {
                                 fullWidth
                                 id={config.name}
                                 label={getAppConfigLabel()}
-                                value={selectedValue}
+                                value={displayValue}
                                 name={config.name}
                                 onChange={e => handleAppRequestChange(e)}
-                                error={!!constraintError}
-                                helperText={constraintError || getAppConfigToolTip()}
-                                FormHelperTextProps={constraintError ? { error: true } : {}}
+                                required={isRequired}
+                                className={isRequiredByConstraint ? classes.requiredAsterisk : undefined}
+                                error={!!constraintError || showRequiredError
+                                    || (config.required && Boolean(hasMandatoryError(selectedValue)))}
+                                helperText={getInputHelperText()}
+                                FormHelperTextProps={(constraintError || showRequiredError) ? { error: true } : {}}
                                 margin='dense'
                                 size='small'
                                 variant='outlined'
@@ -457,12 +525,14 @@ const AppConfiguration = (props) => {
                                 fullWidth
                                 id={config.name}
                                 label={getAppConfigLabel()}
-                                value={selectedValue}
+                                value={displayValue}
+                                required={isRequiredByConstraint}
+                                className={isRequiredByConstraint ? classes.requiredAsterisk : undefined}
                                 name={config.name}
                                 onChange={e => handleAppRequestChange(e)}
-                                error={!!constraintError}
-                                helperText={constraintError || getAppConfigToolTip()}
-                                FormHelperTextProps={constraintError ? { error: true } : {}}
+                                error={!!constraintError || showRequiredError}
+                                helperText={getInputHelperText()}
+                                FormHelperTextProps={(constraintError || showRequiredError) ? { error: true } : {}}
                                 margin='dense'
                                 variant='outlined'
                                 disabled={!isOrgWideAppUpdateEnabled && !isUserOwner}
