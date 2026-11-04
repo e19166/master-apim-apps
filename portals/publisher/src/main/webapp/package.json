@@ -67,7 +67,7 @@
         "lodash.clonedeep": "4.5.0",
         "lodash.intersectionby": "4.7.0",
         "lodash.isempty": "4.4.0",
-        "moment": "2.30.1",
+        "moment": "2.31.0",
         "openapi-types": "10.0.0",
         "prop-types": "15.8.1",
         "qs": "6.15.2",
